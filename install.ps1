@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.10'
+$version = '6.11'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 
@@ -22,12 +22,20 @@ if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
   if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { Fail 'Could not install the .NET SDK. Install it from https://dotnet.microsoft.com/download and run this again.' }
 }
 
+# files from a downloaded zip are marked as 'from the internet'; clear that so Windows doesn't block the build
+Get-ChildItem $here -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+
 Step 'Building the plugin'
 dotnet build "$here\LianLiRing.csproj" -c Release "-p:SimHubDir=$SimHub" --nologo -v q
 if ($LASTEXITCODE -ne 0) { Fail 'Plugin build failed. Copy the red error lines above and send them over.' }
 
 Step 'Building the Cluster Studio app'
-dotnet build "$here\app\ClusterStudio.csproj" -c Release --nologo -v q
+# antivirus often scans a freshly built .exe and briefly locks it ("Access ... is denied"): wait and retry
+for ($try = 1; $try -le 4; $try++) {
+  dotnet build "$here\app\ClusterStudio.csproj" -c Release --nologo -v q
+  if ($LASTEXITCODE -eq 0) { break }
+  if ($try -lt 4) { Write-Host "  The new app file is still being scanned by antivirus. Retrying in 5 seconds ($try of 3)..." -ForegroundColor Yellow; Start-Sleep -Seconds 5 }
+}
 if ($LASTEXITCODE -ne 0) { Fail 'App build failed. Copy the red error lines above and send them over.' }
 
 Step 'Closing SimHub'
