@@ -61,7 +61,7 @@ namespace ClusterStudio
         int _hbFails, _hbTick, _blank;
         bool _fixing;
         string _note = "";
-        const string AppVersion = "6.11";
+        const string AppVersion = "6.12";
         System.Windows.Forms.Timer _timer;
         bool _ready, _busy;
         int _misses;

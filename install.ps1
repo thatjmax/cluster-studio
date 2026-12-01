@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.11'
+$version = '6.12'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 
@@ -31,12 +31,19 @@ if ($LASTEXITCODE -ne 0) { Fail 'Plugin build failed. Copy the red error lines a
 
 Step 'Building the Cluster Studio app'
 # antivirus often scans a freshly built .exe and briefly locks it ("Access ... is denied"): wait and retry
+# build in a fresh folder each time, so a file left locked by an earlier attempt can't block this one
+$appOut = Join-Path $env:TEMP ("ClusterStudio-build-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 for ($try = 1; $try -le 4; $try++) {
-  dotnet build "$here\app\ClusterStudio.csproj" -c Release --nologo -v q
+  dotnet build "$here\app\ClusterStudio.csproj" -c Release --nologo -v q "-p:OutDir=$appOut\bin\" "-p:IntermediateOutputPath=$appOut\obj\"
   if ($LASTEXITCODE -eq 0) { break }
   if ($try -lt 4) { Write-Host "  The new app file is still being scanned by antivirus. Retrying in 5 seconds ($try of 3)..." -ForegroundColor Yellow; Start-Sleep -Seconds 5 }
 }
-if ($LASTEXITCODE -ne 0) { Fail 'App build failed. Copy the red error lines above and send them over.' }
+if ($LASTEXITCODE -ne 0) {
+  # Windows Security sometimes mistakes a freshly built, unsigned app for a threat and blocks it
+  $hit = Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { ($_.Resources -join ' ') -match 'ClusterStudio' } | Select-Object -First 1
+  if ($hit) { Fail "Windows Security blocked ClusterStudio.exe as a threat (a false alarm on newly built apps).`nOpen Windows Security > Virus & threat protection > Protection history, find ClusterStudio.exe, choose Actions > Allow, then run this again." }
+  Fail "Windows wouldn't let the new ClusterStudio.exe be written ('Access ... is denied'). That's almost always antivirus.`nBitdefender: check Protection > Antivirus > Quarantine and Notifications for ClusterStudio.exe and restore/allow it, or add exceptions for this folder and for $env:TEMP\ClusterStudio-build-*. Then run this again."
+}
 
 Step 'Closing SimHub'
 $procs = Get-Process SimHubWPF -ErrorAction SilentlyContinue
@@ -85,7 +92,7 @@ New-Item -ItemType Directory -Force "$dir\x86", "$dir\x64" | Out-Null
 Copy-Item "$here\bin\Release\net48\LianLiRing.dll" $SimHub -Force
 Copy-Item "$here\libusb\x86\libusb-1.0.dll" "$dir\x86\" -Force
 Copy-Item "$here\libusb\x64\libusb-1.0.dll" "$dir\x64\" -Force
-Copy-Item "$here\app\bin\Release\net48\*" $dir -Recurse -Force
+Copy-Item "$appOut\bin\*" $dir -Recurse -Force
 Copy-Item "$here\ClusterStudio.ico", "$here\uninstall.ps1" $dir -Force
 # tidy up files from older versions
 Remove-Item "$dir\ClusterStudio.ps1", "$dir\loading.html" -Force -ErrorAction SilentlyContinue
