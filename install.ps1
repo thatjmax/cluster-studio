@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.16'
+$version = '6.17'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 
@@ -12,7 +12,10 @@ if (-not (Test-Path "$SimHub\SimHub.Plugins.dll")) {
          Where-Object { $_.DisplayName -like 'SimHub*' } | Select-Object -First 1 -ExpandProperty InstallLocation
   if ($alt -and (Test-Path "$alt\SimHub.Plugins.dll")) { $SimHub = $alt.TrimEnd('\') } else { Fail "SimHub not found. Run: Install-ClusterStudio.bat ""C:\path\to\SimHub""" }
 }
+$log = Join-Path $env:TEMP 'ClusterStudio-install.log'
+try { Start-Transcript -Path $log -Force | Out-Null } catch { }
 Write-Host "Cluster Studio $version -> $SimHub"
+Write-Host "(A log of this install is saved to $log)"
 
 Step 'Checking .NET SDK'
 if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
@@ -69,20 +72,8 @@ foreach ($p in $procs) { [void]$p.CloseMainWindow() }
 foreach ($p in $procs) { if (-not $p.WaitForExit(15000)) { $p | Stop-Process -Force } }
 Get-Process ClusterStudio -ErrorAction SilentlyContinue | Stop-Process -Force
 
-# Free the plugin's ports from anything left over. Windows lists an inherited socket under the (often already closed)
-# program that created it, so also end that program's children and any old Edge kiosk / cluster window.
-$ids = @()
-$ids += Get-NetTCPConnection -LocalPort 34568 -State Listen -ErrorAction SilentlyContinue | Select-Object -Expand OwningProcess
-$ids += Get-NetUDPEndpoint -LocalPort 34567 -ErrorAction SilentlyContinue | Select-Object -Expand OwningProcess
-$ids = @($ids | Where-Object { $_ -gt 4 } | Sort-Object -Unique)
-foreach ($p in Get-CimInstance Win32_Process) {
-  if ($p.Name -eq 'SimHubWPF.exe' -or $p.ProcessId -eq $PID) { continue }
-  $cl = [string]$p.CommandLine
-  if ($ids -contains $p.ProcessId -or $ids -contains $p.ParentProcessId -or ($p.Name -eq 'msedge.exe' -and $cl -match '--kiosk|127\.0\.0\.1:34568|localhost:34568')) {
-    Write-Host "  Ending $($p.Name) ($($p.ProcessId)), it was holding Cluster Studio's port" -ForegroundColor Yellow
-    Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
-  }
-}
+# An old cluster window (from versions before 6.3) could keep the plugin's port; only end those, by name.
+Get-Process msedge -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -like '*Cluster*' } | Stop-Process -Force -ErrorAction SilentlyContinue
 
 # L-Connect 3 locks the LED ring while it runs
 $lc = Get-Process -Name 'L-Connect*','LConnect*' -ErrorAction SilentlyContinue

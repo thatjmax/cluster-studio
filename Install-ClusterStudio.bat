@@ -9,3 +9,9 @@ if errorlevel 1 (
   exit /b
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1" %*
+if errorlevel 1 (
+  echo.
+  echo The installer stopped early. If you didn't see an error, antivirus may have closed it.
+  echo A log is saved at %TEMP%\ClusterStudio-install.log
+  pause
+)
