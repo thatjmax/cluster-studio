@@ -3,6 +3,7 @@ const DATA=[
  ['Engine & pedals',[['Gear','Gear'],['Rpms','RPM'],['MaxRpm','Max RPM'],['SpeedKmh','Speed (km/h)'],['SpeedMph','Speed (mph)'],['Throttle','Throttle'],['Brake','Brake'],['Clutch','Clutch'],['Handbrake','Handbrake'],['TurboPercent','Boost %'],['Turbo','Boost (bar)']]],
  ['Lap timing',[['CurrentLapTime','Current lap'],['LastLapTime','Last lap'],['BestLapTime','Best lap'],['AllTimeBest','All-time best'],['@PersistantTrackerPlugin.SessionBestLiveDeltaSeconds','Delta to session best'],['@PersistantTrackerPlugin.AllTimeBestLiveDeltaSeconds','Delta to all-time best'],['@PersistantTrackerPlugin.EstimatedLapTime','Predicted lap']]],
  ['Sectors',[['CurrentSectorIndex','Current sector'],['Sector1LastLapTime','Sector 1 (last)'],['Sector2LastLapTime','Sector 2 (last)'],['Sector3LastLapTime','Sector 3 (last)'],['Sector1BestLapTime','Sector 1 (best)'],['Sector2BestLapTime','Sector 2 (best)'],['Sector3BestLapTime','Sector 3 (best)']]],
+ ['Impacts',[['@Cluster.Impact','Hit detected (from g-force)'],['@Cluster.ImpactG','Hit strength (g)']]],
  ['Race',[['Position','Position'],['OpponentsCount','Cars in session'],['CurrentLap','Lap'],['TotalLaps','Total laps'],['RemainingLaps','Laps remaining'],['SessionTimeLeft','Session time left'],['IsInPitLane','In pit lane']]],
  ['Spotter',[['SpotterCarLeft','Car on the left'],['SpotterCarRight','Car on the right']]],
  ['Fuel & car',[['FuelPercent','Fuel %'],['Fuel','Fuel (L)'],['MaxFuel','Tank size'],['EstimatedFuelRemaingLaps','Fuel laps left'],['CarDamagesMax','Damage (worst)'],['CarDamagesAvg','Damage (average)'],['WaterTemperature','Water temp'],['OilTemperature','Oil temp'],['OilPressure','Oil pressure'],['BrakeBias','Brake bias'],['TCLevel','TC level'],['ABSLevel','ABS level']]],
@@ -296,11 +297,63 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
     Wg('dial',420,20,440,440,dl({face:'rust',prop:P+'SpeedKmh',label:'KM/H',max:240,ticks:8,color:'#ff5a1f'})),Wg('gear',880,40,240,420,{color:'#e0a458'}),
     Wg('weapon',1140,30,740,170,{color:'#e0a458',card:true}),Wg('bar',1140,220,740,110,{label:'HEALTH',prop:'custom:health',colors:['#ff3b30','#ffb21e','#e0a458'],card:true}),
     Wg('value',1140,350,360,110,{label:'KILLS',prop:'custom:kills',card:true}),Wg('value',1520,350,360,110,{label:'AMMO',prop:'custom:ammo',card:true})])]})});
+
+ /* ---- race-type sets: pages switch by themselves with the session type (Show in) ---- */
+ const auto=(page,mode)=>Object.assign(page,{auto:mode});
+ const spot=(c)=>[EL({name:'Car left',sides:['left'],src:'prop',prop:P+'SpotterCarLeft',kind:'trigger',hold:250,size:80,color:'custom',custom:c}),EL({name:'Car right',sides:['right'],src:'prop',prop:P+'SpotterCarRight',kind:'trigger',hold:250,size:80,color:'custom',custom:c})];
+ const hitEdge=()=>EL({name:'Hit',src:'prop',prop:'custom:hit',kind:'trigger',hold:450,size:80,color:'custom',custom:'#ff0000'});
+ // Josef's Horizon layout (cruise) plus a race page in the same style
+ const fhZones=[rpmZ({Colors:[[255,178,30],[255,110,0],[218,37,152]],Leds:Array.from({length:23},(_,i)=>i)}),
+  Z({Name:'Car Left',Type:'flag',Property:P+'SpotterCarLeft',Max:250,Colors:[[255,178,30]],Leds:[59,58,57,56,55,54]}),
+  Z({Name:'Car Right',Type:'flag',Property:P+'SpotterCarRight',Max:250,Colors:[[255,178,30]],Leds:[24,25,26,27,28,29]}),
+  Z({Name:'HIT',Type:'flag',Property:'custom:hit',Max:250,Colors:[[255,45,85]],Leds:Array.from({length:25},(_,i)=>54-i)})];
+ const fhTheme=pages=>theme('#ff3fa4','Orbitron',{bg:'#12002a',panel:'#22004a',text:'#ffe8ff',fx:Object.assign({},FXDEF,{pop:true,neon:true,scan:true,lines:true,boot:true,bg:'grid'}),between:'driveby',
+  edges:[...spot('#ffb21e'),EL({name:'Rev glow',size:37,flash:true,start:82}),hitEdge()],pages});
+ const fhTach=()=>Wg('tach',40,24,1840,56,{style:'gradient',colors:['#ff0096','#ff7800','#ffe600']});
+ add('fh6','fh-yours','Your Horizon','Your own cruise layout, plus a race page in the same style. The cluster switches between them by itself: cruise in free roam, race in events.',
+  {ShiftFlash:'all',ShiftColor:[255,220,0],Zones:fhZones,Dash:fhTheme([
+   auto(pg('Cruise',[fhTach(),Wg('speed',560,90,800,370,{unit:'mph',color:'#ffe600'}),Wg('gear',1230,60,260,360,{color:'#ff3fa4'}),Wg('clock',751,28,418,104,{h24:false,color:'#ff3fa4',card:true}),
+    Wg('laps',76,28,320,130,{mode:'laps',label:'Lap'}),Wg('pedals',1720,90,160,320,{card:true}),Wg('lamp',1540,275,150,120,{label:'TC',prop:P+'TCActive',color:'#ffd60a',flash:true}),Wg('lamp',1540,132,150,120,{label:'ABS',prop:P+'ABSActive',color:'#ff6e00',flash:true}),
+    Wg('value',76,182,478,128,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time'}),Wg('laps',370,25,320,130,{mode:'pos',label:'Position',color:'#ff2fb3'}),Wg('value',82,310,478,128,{label:'Best Lap',prop:P+'BestLapTime',fmt:'time'})]),'free roam'),
+   auto(pg('Race',[fhTach(),Wg('laps',40,100,440,200,{mode:'pos',label:'Position',color:'#ff2fb3',card:true}),Wg('laps',40,320,440,140,{mode:'laps',label:'Lap',card:true}),
+    Wg('speed',500,90,740,370,{unit:'mph',color:'#ffe600'}),Wg('gear',1250,80,240,380,{color:'#ff3fa4'}),
+    Wg('value',1510,90,370,120,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1510,225,370,110,{label:'Best Lap',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('value',1510,350,370,110,{label:'Last Lap',prop:P+'LastLapTime',fmt:'time',card:true})]),'race')])});
+ add('fh6','fh-events','Horizon events','Three pages that follow what you are doing: a clean cruise view in free roam, position and laps in races, and a big-number speed page you can flip to from a Stream Deck.',
+  {ShiftFlash:'all',ShiftColor:[255,220,0],Zones:[rpmZ({Colors:[[0,229,255],[255,63,164],[255,230,0]]}),Z({Name:'HIT',Type:'flag',Start:30,Length:24,Property:'custom:hit',Colors:[[255,45,85]],Flash:true})],
+   Dash:theme('#00e5ff','Orbitron',{bg:'#060019',panel:'#140a35',text:'#f2f0ff',fx:Object.assign({},FXDEF,{neon:true,pop:true,bg:'gradient'}),between:'streaks',edges:[...spot('#ffb21e'),hitEdge()],pages:[
+   auto(pg('Cruise',[Wg('tach',40,24,1840,40,{style:'gradient',colors:['#00e5ff','#ff3fa4','#ffe600']}),Wg('speed',560,80,800,380,{unit:'mph',color:'#ffffff'}),Wg('gear',1390,90,260,370,{color:'#00e5ff'}),Wg('clock',40,90,480,120,{h24:false,card:true}),Wg('pedals',1700,90,180,370,{card:true}),Wg('graph',40,230,480,230,{label:'Speed',color:'#00e5ff',card:true})]),'free roam'),
+   auto(pg('Race',[Wg('tach',40,24,1840,40,{style:'gradient',colors:['#00e5ff','#ff3fa4','#ffe600']}),Wg('laps',40,90,460,230,{mode:'pos',label:'Position',color:'#ff3fa4',card:true}),Wg('laps',40,340,460,120,{mode:'laps',label:'Lap',card:true}),
+    Wg('speed',520,80,700,380,{unit:'mph'}),Wg('gear',1240,90,240,370,{color:'#00e5ff'}),Wg('value',1500,90,380,120,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1500,225,380,110,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('delta',1500,350,380,110,{card:true})]),'race'),
+   pg('Speed',[Wg('speed',40,20,1400,440,{unit:'mph',color:'#ffffff'}),Wg('gear',1460,40,420,420,{color:'#00e5ff'})])]})});
+ const weekend=(game,key,title,blurb,acc,font,extra)=>add(game,key,title,blurb,Object.assign({ShiftFlash:'all',ShiftColor:[0,90,255],Zones:[rpmZ(),...pedalsZ(),Z({Name:'Pit limiter',Type:'flag',Start:30,Length:24,Property:P+'PitLimiterOn',Colors:[[0,120,255]],Flash:true})],
+  Dash:theme(acc,font,{between:'hold',pages:[
+   auto(pg('Practice',[Wg('tach',40,20,1840,60,{style:'gradient'}),Wg('tyres',40,100,330,360,{card:true}),Wg('tyres',390,100,330,170,{mode:'pres',card:true}),Wg('tyres',390,290,330,170,{mode:'wear',card:true}),
+    Wg('gear',760,100,240,360,{color:acc}),Wg('value',1030,100,420,120,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1030,235,420,110,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('value',1030,360,420,100,{label:'Last',prop:P+'LastLapTime',fmt:'time',card:true}),
+    Wg('value',1470,100,410,170,{label:'Water',prop:P+'WaterTemperature',unit:'°C',card:true}),Wg('bar',1470,290,410,170,{label:'Fuel',card:true})]),'practice'),
+   auto(pg('Qualifying',[Wg('tach',40,20,1840,60,{style:'center',segments:32}),Wg('delta',40,100,1200,150,{card:true}),Wg('sectors',40,270,1200,190,{card:true}),
+    Wg('gear',1260,100,240,360,{color:acc}),Wg('value',1520,100,360,170,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1520,290,360,170,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true})]),'qualify'),
+   auto(pg('Race',[Wg('tach',40,20,1840,60,{style:'bar'}),Wg('laps',40,100,420,200,{mode:'pos',label:'Position',color:acc,card:true}),Wg('laps',40,320,420,140,{mode:'laps',label:'Lap',card:true}),
+    Wg('speed',480,110,300,330,{card:true}),Wg('gear',800,100,260,360,{color:acc}),Wg('delta',1080,100,800,100,{card:true}),Wg('value',1080,220,390,120,{label:'Last',prop:P+'LastLapTime',fmt:'time',card:true}),
+    Wg('value',1490,220,390,120,{label:'Fuel laps',prop:P+'EstimatedFuelRemaingLaps',dec:1,card:true}),Wg('bar',1080,360,800,100,{label:'Fuel',card:true})]),'race')]})},extra||{}));
+ weekend('ac','ac-weekend','Race weekend','Practice, qualifying and race pages that switch by themselves with the session: tyres and temps in practice, a big delta and splits in qualifying, position, fuel and gaps in the race.','#ff3b30','Saira Condensed');
+ weekend('fm','fm-weekend','Race weekend','Practice, qualifying and race pages that follow the session on their own, in Motorsport blue: tyres in practice, delta and splits in qualifying, position and fuel in the race.','#00d9ff','Rajdhani');
+ add('wf2','wf-events','Race & derby','A race page with position, laps and health that comes up by itself in races, and a derby page with huge health and damage you can flip to.',
+  {Zones:[rpmZ(),Z({Name:'Health',Start:42,Length:18,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[[255,0,0]],Flash:true})],
+   Dash:theme('#ffb000','Chakra Petch',{bg:'#0b0806',panel:'#1c1510',between:'driveby',edges:[hitEdge()],pages:[
+   auto(pg('Race',[Wg('laps',40,30,420,230,{mode:'pos',label:'Position',color:'#ffb000',card:true}),Wg('laps',40,280,420,180,{mode:'laps',label:'Lap',card:true}),Wg('bar',480,30,820,130,{label:'Health',prop:P+'CarDamagesMax',invert:true,colors:['#ff3b30','#ffb21e','#30d158'],card:true}),
+    Wg('speed',480,180,420,280,{card:true}),Wg('gear',920,180,380,280,{color:'#ffb000'}),Wg('value',1320,30,560,140,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1320,190,560,130,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('tach',1320,340,560,120,{segments:14,card:true})]),'race'),
+   pg('Derby',[Wg('bar',40,30,1840,220,{label:'Health',prop:P+'CarDamagesMax',invert:true,colors:['#ff3b30','#ffb21e','#30d158'],card:true}),Wg('lamp',40,270,600,190,{label:'HIT',prop:'custom:hit',color:'#ff2020'}),Wg('speed',660,270,600,190,{card:true}),Wg('gear',1280,270,600,190,{color:'#ffb000'})])]})});
+ add('combat','cb-modes','Arena & roam','For your combat mod: the fight page in arena matches (anything with a race position), and a lighter roam page with speed, gear and health in free roam.',
+  {ShiftFlash:'off',Zones:[Z({Name:'Health',Start:42,Length:18,Property:'custom:health',ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Special',Start:0,Length:24,Property:'custom:special',Max:1,Colors:[[140,0,255],[255,0,200]]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[R],Flash:true})],
+   Dash:theme('#b04bff','Orbitron',{bg:'#07040c',panel:'#150b22',fx:Object.assign({},FXDEF,{neon:true,scan:true,hit:true}),between:'driveby',edges:[hitEdge()],pages:[
+   auto(pg('Arena',[Wg('bar',40,30,820,140,{label:'Health',prop:'custom:health',colors:['#ff3b30','#ffb21e','#30d158'],card:true}),Wg('bar',40,190,820,100,{label:'Special',prop:'custom:special',max:1,cmode:'position',colors:['#8c00ff','#a6ff00'],card:true}),
+    Wg('weapon',40,310,820,150,{color:'#a6ff00',card:true}),Wg('speed',900,50,420,410,{card:true}),Wg('gear',1340,50,220,410,{color:'#a6ff00'}),Wg('laps',1580,50,300,200,{mode:'pos',label:'Pos',card:true}),Wg('value',1580,265,300,195,{label:'Kills',prop:'custom:kills',card:true})]),'race'),
+   auto(pg('Roam',[Wg('speed',40,40,900,420,{color:'#ffffff'}),Wg('gear',960,40,300,420,{color:'#b04bff'}),Wg('bar',1280,40,600,200,{label:'Health',prop:'custom:health',colors:['#ff3b30','#ffb21e','#30d158'],card:true}),Wg('clock',1280,260,600,200,{card:true})]),'free roam')]})});
  return T;
 }
 const PRESETS=TEMPLATES;
 const defTpl=gk=>{const t=TEMPLATES();return t.find(x=>x.game==gk)||t[t.length-1]};
-const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'ambient',AmbientSpeed:1,IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
+const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'ambient',AmbientSpeed:1,ImpactG:2,IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
 function norm(c){
  c=c||{};if(!c.DashKeep){c.AutoLaunchDash=true;c.DashKeep=true}   // 6.10: the cluster stays open by default
 const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];

@@ -68,6 +68,7 @@ namespace LianLiRing
         public int FlashHz { get; set; } = 8;
         public double FallbackShiftPercent { get; set; } = 97;   // "Shift at": % of the rev limit that counts as time to shift
         public double AmbientSpeed { get; set; } = 1;           // standby ring/screen colour drift speed
+        public double ImpactG { get; set; } = 2.0;              // a sudden jump in g-force this big counts as a hit
         public int[] IdleColor { get; set; } = { 20, 0, 40 };
         public string IdleMode { get; set; } = "ambient";   // no game running: ambient (matches the standby screen) | glow | breathe | off
         public int IdleOffMinutes { get; set; } = 0;         // ring sleeps (goes dark) after this long with no game; 0 = never
@@ -119,7 +120,7 @@ namespace LianLiRing
             _worker.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
-            Log("Plugin started (v6.13)");
+            Log("Plugin started (v6.14)");
             DashWanted = true;
             new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
         }
@@ -192,6 +193,7 @@ namespace LianLiRing
             string openGame = open ? (data.GameName ?? "") : "";
             string selected = Str(pm, "DataCorePlugin.CurrentGame") ?? data.GameName ?? "";   // the game picked in SimHub
             string phase = Phase(pm, open, running);
+            if (running && _c != null) ImpactUpdate(pm, _c);
             if (open && openGame != _lastOpenGame) { _lastOpenGame = openGame; DashWanted = true; if (_server != null) _server.UserClosedDash = false; }   // a game started: make sure the cluster is up
             if (!open) _lastOpenGame = "";
             var pv = Preview;
@@ -307,11 +309,13 @@ namespace LianLiRing
             {
                 foreach (var key in Watch.Keys)
                 {
-                    if (key.StartsWith("custom:", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (key.StartsWith("custom:", StringComparison.OrdinalIgnoreCase) || key.StartsWith("Cluster.", StringComparison.OrdinalIgnoreCase)) continue;
                     snap[key] = Plain(pm, key);
                 }
                 foreach (var kv in _custom) snap["custom:" + kv.Key] = kv.Value;
                 foreach (var kv in _customText) snap["custom:" + kv.Key] = kv.Value;
+                snap["Cluster.Impact"] = Impact ? 1 : 0; snap["Cluster.ImpactG"] = Impact ? _impactG : 0;
+                if (!UdpHitFresh) snap["custom:hit"] = Impact ? 1 : 0;
             }
             Snapshot = snap;
             Interlocked.Increment(ref SnapSeq);
@@ -581,9 +585,30 @@ namespace LianLiRing
         static double Clamp01(double v) => double.IsNaN(v) ? 0 : Math.Max(0, Math.Min(1, v));
         static byte[][] Blank() { var f = new byte[Leds][]; for (int i = 0; i < Leds; i++) f[i] = new byte[3]; return f; }
 
+        // ---- impacts: games like Forza don't report hits, so we spot them as a sudden spike in g-force ----
+        double _gSmooth, _hAvg; int _samples, _impactUntil, _hitUdpTick = -1000000; double _impactG;
+        bool Impact => Environment.TickCount - _impactUntil < 0;
+        bool UdpHitFresh => Environment.TickCount - _hitUdpTick < 15000;   // a mod sending "hit" over UDP takes priority
+
+        void ImpactUpdate(PluginManager pm, Config c)
+        {
+            double sx = Num(pm, "DataCorePlugin.GameData.AccelerationSurge"), sy = Num(pm, "DataCorePlugin.GameData.AccelerationSway");
+            double h = !double.IsNaN(sx) && !double.IsNaN(sy) ? Math.Sqrt(sx * sx + sy * sy) : Num(pm, "DataCorePlugin.GameData.GlobalAccelerationG");
+            if (double.IsNaN(h)) return;
+            // some games report m/s² rather than g: tell them apart by the long-run average (normal driving sits well under 2.5 g)
+            _hAvg = _samples == 0 ? h : _hAvg * 0.998 + h * 0.002;
+            if (_samples < 10000) _samples++;
+            if (_hAvg > 2.5) h /= 9.81;
+            double jump = h - _gSmooth;
+            _gSmooth = _gSmooth * 0.85 + h * 0.15;
+            if (_samples > 180 && jump > Math.Max(0.5, c.ImpactG)) { _impactUntil = Environment.TickCount + 450; _impactG = Math.Round(jump, 1); }
+        }
+
         double Read(PluginManager pm, string prop)
         {
             if (string.IsNullOrWhiteSpace(prop)) return double.NaN;
+            if (prop.Equals("Cluster.Impact", StringComparison.OrdinalIgnoreCase) || (prop.Equals("custom:hit", StringComparison.OrdinalIgnoreCase) && !UdpHitFresh)) return Impact ? 1 : 0;
+            if (prop.Equals("Cluster.ImpactG", StringComparison.OrdinalIgnoreCase)) return Impact ? _impactG : 0;
             if (prop.StartsWith("custom:", StringComparison.OrdinalIgnoreCase))
                 return _custom.TryGetValue(prop.Substring(7).Trim(), out var v) ? v : double.NaN;
             return Num(pm, prop.Trim());
@@ -658,6 +683,7 @@ namespace LianLiRing
         void SetCustom(string key, object v)
         {
             if (v == null) return;
+            if (string.Equals(key, "hit", StringComparison.OrdinalIgnoreCase)) _hitUdpTick = Environment.TickCount;
             if (TryD(v, out var d)) { _custom[key] = d; _customText.TryRemove(key, out _); }
             else { _customText[key] = Convert.ToString(v, CultureInfo.InvariantCulture); _custom.TryRemove(key, out _); }
         }

@@ -34,12 +34,12 @@ async function kiosk(){
   const c=host.querySelector('.clk'),dt=host.querySelector('.dte');
   up=()=>{const n=new Date();c.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});dt.textContent=n.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}}
  function hold(p,g){skin(p);
-  host.innerHTML=`<div class="hd"><div class="sb-bg dim"><i></i><i></i><i></i><i></i><i></i></div>
-   <div class="hd-l"><div class="sb-ico">${gameGlyph(g)}</div><b>${esc(gameName(g)||'Game')}</b><span class="hd-ses"></span></div>
-   <div class="hd-c"><small>Car</small><b class="hd-car">–</b><small>Track</small><b class="hd-trk">–</b></div>
-   <div class="hd-r"><div><small>Best lap</small><b class="hd-best">–</b></div><div><small>Position</small><b class="hd-pos">–</b></div></div>
-   <div class="hd-st"></div><div class="hd-rpm"><i></i></div></div>`;
-  const q=s=>host.querySelector(s),car=q('.hd-car'),trk=q('.hd-trk'),ses=q('.hd-ses'),best=q('.hd-best'),pos=q('.hd-pos'),st=q('.hd-st'),bar=q('.hd-rpm i');
+  host.innerHTML=`<div class="hs"><div class="sb-bg dim"><i></i><i></i><i></i><i></i><i></i></div>
+   <div class="hs-l"><div class="sb-ico">${gameGlyph(g)}</div><b>${esc(gameName(g)||'Game')}</b><span class="hs-ses"></span></div>
+   <div class="hs-c"><small>Car</small><b class="hs-car">–</b><small>Track</small><b class="hs-trk">–</b></div>
+   <div class="hs-r"><div><small>Best lap</small><b class="hs-best">–</b></div><div><small>Position</small><b class="hs-pos">–</b></div></div>
+   <div class="hs-st"></div><div class="hs-rpm"><i></i></div></div>`;
+  const q=s=>host.querySelector(s),car=q('.hs-car'),trk=q('.hs-trk'),ses=q('.hs-ses'),best=q('.hs-best'),pos=q('.hs-pos'),st=q('.hs-st'),bar=q('.hs-rpm i');
   const MSG={loading:'Loading…',between:'Loading the next event…'};
   up=t=>{car.textContent=t._Car||'–';trk.textContent=t._Track||'–';ses.textContent=t._Session||'';best.textContent=lapT(t._Best);pos.textContent=t._Pos>0?'P'+Math.round(t._Pos):'–';
    st.textContent=t._Forced?'Preview: loading screen':MSG[t._Hold]||'Loading…';bar.style.transform=`scaleX(${Math.max(0,Math.min(1,(t._RpmPct||0)/100))})`}}
