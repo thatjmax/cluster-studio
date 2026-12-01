@@ -1,0 +1,448 @@
+// Local web server for Cluster Studio (editor) and the on-screen cluster.
+//   GET  /                  Cluster Studio (embedded editor.html)
+//   GET  /dash              the cluster itself, shown full-screen on the 8.8" display
+//   GET  /api/config        saved config (raw JSON, includes screen layouts)
+//   POST /api/config        save config
+//   GET  /api/activeconfig  editor preview config if previewing, else saved config
+//   POST /api/preview       { Config, Profile } - preview on ring + screen (editor re-sends every 1.5 s)
+//   POST /api/preview/stop
+//   POST /api/simtel        editor demo telemetry (used when no game is running)
+//   GET  /api/stream?p=a,b  Server-Sent Events: telemetry snapshot ~60 Hz
+//   POST /api/launch        open the cluster full-screen on the 8.8" display
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace LianLiRing
+{
+    public class PreviewState
+    {
+        public Config Config { get; set; }
+        public int Profile { get; set; }
+        public int Page { get; set; }
+        public string RawConfig;
+        public int Tick;
+    }
+
+    class EditorServer
+    {
+        readonly LianLiRingPlugin _p;
+        volatile TcpListener _l, _l6;
+        Thread _t;
+        volatile bool _run;
+        byte[] _page;
+        int _port;
+        Process _dash;
+
+        public EditorServer(LianLiRingPlugin p) { _p = p; }
+
+        public void Start(int port)
+        {
+            if (port <= 0) return;
+            _port = port;
+            try
+            {
+                using (var s = typeof(EditorServer).Assembly.GetManifestResourceStream("editor.html"))
+                using (var ms = new MemoryStream()) { s?.CopyTo(ms); _page = ms.ToArray(); }
+                // If the port is taken (e.g. by a stuck program), use the next free one and tell the app via port.txt
+                int want = port;
+                for (int i = 0; ; i++)
+                {
+                    try { _l = new TcpListener(IPAddress.Loopback, want + i); _l.Start(); port = want + i; break; }
+                    catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse && i < 9)
+                    { _p.LogLine("Port " + (want + i) + " is held by another program, trying " + (want + i + 1)); }
+                }
+                _port = port;
+                NoInherit(_l.Server);
+                try
+                {
+                    string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ClusterStudio");
+                    Directory.CreateDirectory(d);
+                    File.WriteAllText(Path.Combine(d, "port.txt"), port.ToString());
+                }
+                catch { }
+                _run = true;
+                _t = new Thread(() => Loop(_l)) { IsBackground = true, Name = "LianLiRingEditor" };
+                _t.Start();
+                // Also listen on IPv6 loopback: browsers try ::1 first for "localhost", and on Windows a refused
+                // connection there costs ~1 s per request before falling back to 127.0.0.1.
+                try
+                {
+                    _l6 = new TcpListener(IPAddress.IPv6Loopback, port);
+                    _l6.Start();
+                    NoInherit(_l6.Server);
+                    new Thread(() => Loop(_l6)) { IsBackground = true, Name = "LianLiRingEditor6" }.Start();
+                }
+                catch (Exception e) { _p.LogLine("IPv6 listener unavailable (localhost may be slower): " + e.Message); }
+                _p.LogLine("Cluster Studio at http://localhost:" + port + "/");
+                new Thread(Watchdog) { IsBackground = true, Name = "LianLiRingWatchdog" }.Start();
+            }
+            catch (SocketException e) when (e.SocketErrorCode == SocketError.AddressAlreadyInUse)
+            { _p.LogLine("Editor server failed: ports " + port + "-" + (port + 9) + " are all held by another program. Use Fix connection in Cluster Studio, or restart the PC."); }
+            catch (Exception e) { _p.LogLine("Editor server failed: " + e.Message); }
+        }
+
+        // .NET Framework sockets are inheritable: without this, any program we start (e.g. the cluster window)
+        // would keep our ports open after SimHub closes.
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
+        internal static void NoInherit(Socket s) { try { SetHandleInformation(s.Handle, 1, 0); } catch { } }
+
+        int _acceptErrors, _wdFails;
+        DateTime _lastBackup = DateTime.MinValue;
+
+        string BackupDir => Path.Combine(Path.GetDirectoryName(_p.ConfigPath) ?? "", "LianLiRing", "backups");
+
+        // keeps a copy of the config from before your edits: at most one every 10 minutes, the newest 30 kept
+        void Backup(bool force)
+        {
+            try
+            {
+                if (!File.Exists(_p.ConfigPath) || (!force && (DateTime.Now - _lastBackup).TotalMinutes < 10)) return;
+                Directory.CreateDirectory(BackupDir);
+                File.Copy(_p.ConfigPath, Path.Combine(BackupDir, "LianLiRing-" + DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".json"), true);
+                _lastBackup = DateTime.Now;
+                foreach (var old in new DirectoryInfo(BackupDir).GetFiles("LianLiRing-*.json").OrderByDescending(f => f.Name).Skip(30)) old.Delete();
+            }
+            catch { }
+        }
+
+        // Self-check every 5 s: if the server stops answering its own ping, rebuild the listeners on the same port.
+        void Watchdog()
+        {
+            while (_run)
+            {
+                Thread.Sleep(5000);
+                if (!_run) return;
+                if (SelfPing()) { _wdFails = 0; continue; }
+                if (++_wdFails < 2) continue;
+                _wdFails = 0;
+                _p.LogLine("Editor server stopped answering: restarting it");
+                try
+                {
+                    var o4 = _l; var o6 = _l6;
+                    _l = null; _l6 = null;
+                    try { o4?.Stop(); } catch { }
+                    try { o6?.Stop(); } catch { }
+                    var n4 = new TcpListener(IPAddress.Loopback, _port); n4.Start(); NoInherit(n4.Server); _l = n4;
+                    new Thread(() => Loop(n4)) { IsBackground = true, Name = "LianLiRingEditor" }.Start();
+                    try { var n6 = new TcpListener(IPAddress.IPv6Loopback, _port); n6.Start(); NoInherit(n6.Server); _l6 = n6; new Thread(() => Loop(n6)) { IsBackground = true, Name = "LianLiRingEditor6" }.Start(); } catch { }
+                    _p.LogLine("Editor server restarted on port " + _port);
+                }
+                catch (Exception e) { _p.LogLine("Editor server restart failed: " + e.Message); }
+            }
+        }
+
+        bool SelfPing()
+        {
+            try
+            {
+                using (var c = new TcpClient())
+                {
+                    var ar = c.BeginConnect(IPAddress.Loopback, _port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(3000)) return false;
+                    c.EndConnect(ar);
+                    c.ReceiveTimeout = 3000; c.SendTimeout = 3000;
+                    var ns = c.GetStream();
+                    var req = Encoding.ASCII.GetBytes("GET /api/ping HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+                    ns.Write(req, 0, req.Length);
+                    var buf = new byte[64];
+                    int n = ns.Read(buf, 0, buf.Length);
+                    return n > 0 && Encoding.ASCII.GetString(buf, 0, n).Contains(" 200 ");
+                }
+            }
+            catch { return false; }
+        }
+
+        public void Stop()
+        {
+            _run = false;
+            try { _l?.Stop(); } catch { }
+            try { _l6?.Stop(); } catch { }
+        }
+
+        void Loop(TcpListener l)
+        {
+            while (_run)
+            {
+                TcpClient c;
+                try { c = l.AcceptTcpClient(); }
+                catch (SocketException e)
+                {
+                    // a client that gives up mid-connect (e.g. a probe timing out) raises an error here: keep serving.
+                    // Only stop when this listener was shut down or replaced.
+                    if (!_run || (!ReferenceEquals(l, _l) && !ReferenceEquals(l, _l6))) return;
+                    if (++_acceptErrors % 50 == 1) _p.LogLine("Editor server: accept error " + e.SocketErrorCode + " (still running)");
+                    Thread.Sleep(20); continue;
+                }
+                catch { return; }   // listener stopped
+                try
+                {
+                    c.NoDelay = true;
+                    new Thread(() => Handle(c)) { IsBackground = true }.Start();
+                }
+                catch (Exception e) { try { c.Close(); } catch { } _p.LogLine("Editor server: " + e.Message); }
+            }
+        }
+
+        void Handle(TcpClient c)
+        {
+            using (c)
+            {
+                try
+                {
+                    c.ReceiveTimeout = 30000;   // keep-alive: idle connections close after 30 s
+                    var ns = c.GetStream();
+                    var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                    while (_run)
+                    {
+                    if (!ReadRequest(ns, out var method, out var path, out var query, out var body)) return;
+                    if (method == "GET" && path == "/api/stream") { SendStream(ns, query, js); return; }
+
+                    if (path == "/api/ping") { Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }
+                    if (path == "/api/ping.js") { Send(ns, 200, "application/javascript", Encoding.ASCII.GetBytes("window.csReady&&csReady()")); continue; }
+                    if (method == "GET" && (path == "/" || path == "/index.html" || path == "/dash"))
+                        Send(ns, 200, "text/html; charset=utf-8", _page ?? Encoding.UTF8.GetBytes("editor.html missing from build"));
+                    else if (method == "GET" && path == "/api/config")
+                        Json(ns, ReadSaved());
+                    else if (method == "GET" && path == "/api/backups")
+                    {
+                        var list = Directory.Exists(BackupDir) ? new DirectoryInfo(BackupDir).GetFiles("LianLiRing-*.json").OrderByDescending(f => f.Name)
+                                   .Select(f => "{\"name\":" + js.Serialize(f.Name) + ",\"size\":" + f.Length + "}") : Enumerable.Empty<string>();
+                        Json(ns, "[" + string.Join(",", list) + "]");
+                    }
+                    else if (method == "GET" && path == "/api/backup")
+                    {
+                        string name = Path.GetFileName(Uri.UnescapeDataString(((query ?? "").Split('&').FirstOrDefault(q => q.StartsWith("name=")) ?? "name=").Substring(5)));
+                        string f = Path.Combine(BackupDir, name);
+                        if (name.StartsWith("LianLiRing-") && File.Exists(f)) Json(ns, File.ReadAllText(f)); else Send(ns, 404, "text/plain", Encoding.UTF8.GetBytes("not found"));
+                    }
+                    else if (method == "GET" && path == "/api/activeconfig")
+                        Json(ns, _p.Preview?.RawConfig ?? ReadSaved());
+                    else if (method == "POST" && path == "/api/config")
+                    {
+                        var cfg = js.Deserialize<Config>(body);
+                        if (cfg?.Profiles == null) { Send(ns, 400, "text/plain", Encoding.UTF8.GetBytes("bad config")); return; }
+                        Backup(false);
+                        string tmp = _p.ConfigPath + ".tmp";       // write then swap, so a crash mid-save can't leave a broken file
+                        File.WriteAllText(tmp, body);              // raw, so screen layouts are kept
+                        if (File.Exists(_p.ConfigPath)) File.Replace(tmp, _p.ConfigPath, null); else File.Move(tmp, _p.ConfigPath);
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else if (method == "POST" && path == "/api/preview")
+                    {
+                        var all = js.DeserializeObject(body) as Dictionary<string, object>;
+                        var pv = js.Deserialize<PreviewState>(body);
+                        if (pv?.Config?.Profiles != null && all != null && all.TryGetValue("Config", out var rawCfg))
+                        {
+                            pv.RawConfig = js.Serialize(rawCfg);
+                            pv.Tick = Environment.TickCount;
+                            var old = _p.Preview;
+                            _p.Preview = pv;
+                            if (old == null || old.RawConfig != pv.RawConfig || old.Profile != pv.Profile) _p.BumpCfg();
+                            if (old != null && old.Page != pv.Page) Interlocked.Increment(ref _p.SnapSeq);
+                        }
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else if (method == "POST" && path == "/api/preview/stop")
+                    {
+                        _p.Preview = null; _p.SimTel = null; _p.BumpCfg();
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else if (method == "POST" && path == "/api/simtel")
+                    {
+                        _p.SimTel = js.DeserializeObject(body) as Dictionary<string, object>;
+                        _p.SimTelTick = Environment.TickCount;
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else if (method == "POST" && path == "/api/launch")
+                        Json(ns, js.Serialize(new { message = LaunchDash() }));
+                    else if (method == "POST" && path == "/api/closedash")
+                    {
+                        try { if (_dash != null && !_dash.HasExited) _dash.Kill(); } catch { }
+                        try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else if (path.StartsWith("/api/action/"))
+                    {
+                        string val = "";
+                        foreach (var part in (query ?? "").Split('&')) if (part.StartsWith("value=")) val = Uri.UnescapeDataString(part.Substring(6));
+                        Json(ns, js.Serialize(_p.DoAction(path.Substring(12), val)));
+                    }
+                    else if (method == "GET" && path == "/api/log")
+                        Json(ns, js.Serialize(_p.LogTail(40)));
+                    else if (method == "GET" && path == "/api/status")
+                        Json(ns, js.Serialize(Status()));
+                    else if (method == "POST" && path == "/api/ringraw")
+                    {
+                        if (js.DeserializeObject(body) is object[] arr && arr.Length == 60)
+                        {
+                            var leds = new int[60][];
+                            for (int i = 0; i < 60; i++)
+                            {
+                                var px = arr[i] as object[];
+                                leds[i] = new int[3];
+                                if (px != null) for (int j = 0; j < 3 && j < px.Length; j++) leds[i][j] = Convert.ToInt32(px[j]);
+                            }
+                            _p.RawFrame = leds; _p.RawTick = Environment.TickCount;
+                        }
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else if (method == "POST" && path == "/api/screentest")
+                    {
+                        _p.ScreenTest = (body ?? "").Trim();
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else if (method == "POST" && path == "/api/ringreconnect")
+                    {
+                        _p.ReconnectRing = true;
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else Send(ns, 404, "text/plain", Encoding.UTF8.GetBytes("not found"));
+                    }
+                }
+                catch (IOException) { }
+                catch (Exception e) { _p.LogLine("Request error: " + e.Message); }
+            }
+        }
+
+        string ReadSaved()
+        {
+            try { return File.ReadAllText(_p.ConfigPath); }
+            catch { return new JavaScriptSerializer().Serialize(_p.CurrentConfig); }
+        }
+
+        void SendStream(NetworkStream ns, string query, JavaScriptSerializer js)
+        {
+            foreach (var part in (query ?? "").Split('&'))
+                if (part.StartsWith("p="))
+                    foreach (var prop in Uri.UnescapeDataString(part.Substring(2).Replace('+', ' ')).Split(','))
+                        if (prop.Trim().Length > 0 && _p.Watch.Count < 300) _p.Watch[prop.Trim()] = 1;
+
+            var head = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\n\r\n");
+            ns.Write(head, 0, head.Length);
+            int lastSeq = -1;
+            long lastSend = 0;
+            while (_run)
+            {
+                int seq = _p.SnapSeq;
+                long now = Environment.TickCount;
+                if (seq != lastSeq || now - lastSend > 1000)
+                {
+                    lastSeq = seq; lastSend = now;
+                    var msg = Encoding.UTF8.GetBytes("data: " + js.Serialize(_p.Snapshot) + "\n\n");
+                    ns.Write(msg, 0, msg.Length);
+                    ns.Flush();
+                }
+                Thread.Sleep(15);
+            }
+        }
+
+        object Status()
+        {
+            object[] screens;
+            try
+            {
+                screens = System.Windows.Forms.Screen.AllScreens.Select(s => (object)new
+                {
+                    name = s.DeviceName.Replace(@"\\.\", ""),
+                    width = s.Bounds.Width, height = s.Bounds.Height, x = s.Bounds.X, y = s.Bounds.Y,
+                    primary = s.Primary,
+                    cluster = s.Bounds.Width >= s.Bounds.Height * 3 || s.Bounds.Height >= s.Bounds.Width * 3
+                }).ToArray();
+            }
+            catch { screens = new object[0]; }
+            bool dashOpen = false;
+            try { dashOpen = (_dash != null && !_dash.HasExited) || Process.GetProcessesByName("ClusterStudio").Any(p => p.MainWindowTitle == "Cluster Dash"); } catch { }
+            var c = _p.CurrentConfig;
+            double udpAge = _p.UdpLast == DateTime.MinValue ? -1 : (DateTime.Now - _p.UdpLast).TotalSeconds;
+            return new
+            {
+                version = "6.8",
+                ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
+                screens,
+                dashOpen,
+                game = _p.CurrentGame,
+                udp = new { port = c.CustomUdpPort, packets = Interlocked.Read(ref _p.UdpPackets), secondsAgo = Math.Round(udpAge, 1), keys = _p.CustomKeys.ToArray() },
+                config = _p.ConfigPath
+            };
+        }
+
+        // Opens the cluster full-screen on the 8.8" screen using the Cluster Studio app (ClusterStudio.exe --dash).
+        public string LaunchDash()
+        {
+            try
+            {
+                var screens = System.Windows.Forms.Screen.AllScreens;
+                var target = screens.Where(s => s.Bounds.Width >= s.Bounds.Height * 3 || s.Bounds.Height >= s.Bounds.Width * 3).FirstOrDefault()
+                             ?? screens.FirstOrDefault(s => !s.Primary);
+                if (target == null) return "No secondary screen found. Is the 8.8\" screen in secondary-screen mode?";
+                string exe = Path.Combine(Path.GetDirectoryName(_p.ConfigPath) ?? "", "LianLiRing", "ClusterStudio.exe");
+                if (!File.Exists(exe)) return "ClusterStudio.exe not found: re-run Install-ClusterStudio.bat";
+                try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }
+                try { if (_dash != null && !_dash.HasExited) _dash.Kill(); } catch { }
+                _dash = Process.Start(new ProcessStartInfo(exe, "--dash") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+                _p.LogLine("Cluster launched on " + target.DeviceName + " " + target.Bounds);
+                return "Cluster opened on the " + target.Bounds.Width + "×" + target.Bounds.Height + " screen.";
+            }
+            catch (Exception e) { return "Launch failed: " + e.Message; }
+        }
+
+        static bool ReadRequest(NetworkStream ns, out string method, out string path, out string query, out string body)
+        {
+            method = path = query = body = null;
+            var buf = new MemoryStream();
+            var chunk = new byte[8192];
+            int headerEnd = -1, contentLength = 0;
+            while (true)
+            {
+                int n = ns.Read(chunk, 0, chunk.Length);
+                if (n <= 0) return false;
+                buf.Write(chunk, 0, n);
+                var data = buf.GetBuffer();
+                int len = (int)buf.Length;
+                if (headerEnd < 0)
+                {
+                    for (int i = 3; i < len; i++)
+                        if (data[i - 3] == 13 && data[i - 2] == 10 && data[i - 1] == 13 && data[i] == 10) { headerEnd = i + 1; break; }
+                    if (headerEnd < 0) { if (len > 65536) return false; continue; }
+                    var head = Encoding.ASCII.GetString(data, 0, headerEnd).Split(new[] { "\r\n" }, StringSplitOptions.None);
+                    var first = head[0].Split(' ');
+                    if (first.Length < 2) return false;
+                    method = first[0].ToUpperInvariant();
+                    var target = first[1].Split(new[] { '?' }, 2);
+                    path = target[0];
+                    query = target.Length > 1 ? target[1] : "";
+                    foreach (var h in head)
+                        if (h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                            int.TryParse(h.Substring(15).Trim(), out contentLength);
+                    if (contentLength > 8 * 1024 * 1024) return false;
+                }
+                if (len - headerEnd >= contentLength)
+                {
+                    body = Encoding.UTF8.GetString(data, headerEnd, contentLength);
+                    return true;
+                }
+            }
+        }
+
+        static void Json(NetworkStream ns, string json) => Send(ns, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes(json));
+
+        static void Send(NetworkStream ns, int code, string type, byte[] body)
+        {
+            string status = code == 200 ? "OK" : code == 400 ? "Bad Request" : "Not Found";
+            var head = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type +
+                "\r\nContent-Length: " + body.Length + "\r\nCache-Control: no-store\r\nConnection: keep-alive\r\nKeep-Alive: timeout=30\r\n\r\n");
+            ns.Write(head, 0, head.Length);
+            ns.Write(body, 0, body.Length);
+        }
+    }
+}

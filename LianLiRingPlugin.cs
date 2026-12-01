@@ -1,0 +1,668 @@
+// Lian Li 8.8" Universal Screen - LED ring zones for SimHub (v2: per-game profiles)
+// Ring: USB 0416:8050, 60 LEDs, 3 x 64-byte packets per frame (0x11, offset, 0, 0, RGB x20)
+//
+// Logical LED map used by profiles (clockwise from top-left corner):
+//   0-23  top     (left -> right)
+//   24-29 right   (top -> bottom)
+//   30-53 bottom  (right -> left)
+//   54-59 left    (bottom -> top)
+// RingOffset/RingReverse map logical index 0 onto the physical LED.
+
+using GameReaderCommon;
+using SimHub.Plugins;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Web.Script.Serialization;
+
+namespace LianLiRing
+{
+    public class Zone
+    {
+        public string Name { get; set; } = "Zone";
+        public string Type { get; set; } = "rpm";          // rpm | bar | flag
+        public int Start { get; set; } = 0;                // logical LED
+        public int Length { get; set; } = 24;
+        public bool Reverse { get; set; } = false;         // fill from the far end
+        public List<int> Leds { get; set; }                // explicit logical LEDs in fill order; overrides Start/Length/Reverse
+        public string Property { get; set; } = "";         // SimHub property, or custom:<key>
+        public double Min { get; set; } = 0;
+        public double Max { get; set; } = 100;
+        public bool Invert { get; set; } = false;          // bar: show (max - value); flag: trigger below threshold
+        public string ColorMode { get; set; } = "position"; // position (stepped segments) | value (whole bar one colour)
+        public List<int[]> Colors { get; set; } = new List<int[]> { new[] { 0, 255, 0 }, new[] { 255, 170, 0 }, new[] { 255, 0, 0 } };
+        public int[] Background { get; set; } = { 0, 0, 0 };
+        public double Threshold { get; set; } = 0.5;       // flag
+        public bool Flash { get; set; } = false;           // flag
+        public double BarStartPercent { get; set; } = 60;  // rpm
+    }
+
+    public class Profile
+    {
+        public string Game { get; set; } = "Default";      // SimHub game name; aliases separated by |
+        public string ShiftFlash { get; set; } = "all";    // all | zone | off
+        public int[] ShiftColor { get; set; } = { 0, 80, 255 };
+        public List<Zone> Zones { get; set; } = new List<Zone>();
+    }
+
+    public class Config
+    {
+        public int RingOffset { get; set; } = 0;
+        public bool RingReverse { get; set; } = false;
+        public int Brightness { get; set; } = 100;
+        public int FlashHz { get; set; } = 8;
+        public double FallbackShiftPercent { get; set; } = 97;
+        public int[] IdleColor { get; set; } = { 20, 0, 40 };
+        public string IdleMode { get; set; } = "glow";      // no game running: glow | breathe | off
+        public int IdleOffMinutes { get; set; } = 0;         // ring sleeps (goes dark) after this long with no game; 0 = never
+        public int ScreenSleepMinutes { get; set; } = 0;     // cluster screen goes black after this long with no game; 0 = never
+        public int CustomUdpPort { get; set; } = 34567;     // 0 = off
+        public int EditorPort { get; set; } = 34568;        // editor at http://localhost:34568
+        public bool AutoLaunchDash { get; set; } = false;   // open the cluster on the 8.8" screen when SimHub starts
+        public List<Profile> Profiles { get; set; } = new List<Profile>();
+    }
+
+    [PluginDescription("Drives the Lian Li 8.8\" screen RGB ring with per-game zones")]
+    [PluginAuthor("Josef")]
+    [PluginName("Lian Li Ring Shift Lights")]
+    public class LianLiRingPlugin : IPlugin, IDataPlugin
+    {
+        const int Leds = 60;
+        public PluginManager PluginManager { get; set; }
+
+        Config _c = DefaultConfig();
+        string _cfgPath, _logPath, _lastGame;
+        DateTime _cfgStamp;
+        long _lastCfgCheck;
+
+        readonly object _lock = new object();
+        byte[][] _frame = Blank();
+        bool _dirty = true;
+        Thread _worker, _udpThread;
+        volatile bool _running;
+        UdpClient _udp;
+        EditorServer _server;
+        int _udpPort = -1;
+        readonly ConcurrentDictionary<string, double> _custom = new ConcurrentDictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        readonly ConcurrentDictionary<string, string> _customText = new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // e.g. weapon names
+
+        public void Init(PluginManager pluginManager)
+        {
+            var dir = Path.GetDirectoryName(typeof(LianLiRingPlugin).Assembly.Location);
+            _cfgPath = Path.Combine(dir, "LianLiRing.json");
+            _logPath = Path.Combine(dir, "LianLiRing.log");
+            LoadConfig(true);
+            // SimHub is a 32-bit process on most installs: load the libusb build that matches it.
+            string arch = Environment.Is64BitProcess ? "x64" : "x86";
+            string dll = Path.Combine(dir, "LianLiRing", arch, "libusb-1.0.dll");
+            if (File.Exists(dll)) Log(LibUsb.LoadLibrary(dll) != IntPtr.Zero ? "Loaded " + arch + " libusb" : "Failed to load " + dll);
+            else Log("libusb not found at " + dll + " (re-run build_and_install.bat)");
+            Log("SimHub process is " + (Environment.Is64BitProcess ? "64" : "32") + "-bit");
+            _running = true;
+            _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "LianLiRing" };
+            _worker.Start();
+            _server = new EditorServer(this);
+            _server.Start(_c.EditorPort);
+            Log("Plugin started (v6.8)");
+            if (_c.AutoLaunchDash) new Thread(() => { Thread.Sleep(3000); _server.LaunchDash(); }) { IsBackground = true }.Start();
+        }
+
+        public void End(PluginManager pluginManager)
+        {
+            lock (_lock) { _frame = Blank(); _dirty = true; }
+            Thread.Sleep(100);
+            _running = false;
+            try { _udp?.Close(); } catch { }
+            _server?.Stop();
+            _worker?.Join(1000);
+        }
+
+        // ---------- rendering ----------
+        // Live preview from the editor (see EditorServer.cs)
+        internal volatile PreviewState Preview;
+        internal volatile Dictionary<string, object> SimTel;      // editor's demo telemetry (used when no game runs)
+        internal int SimTelTick;
+        internal volatile Dictionary<string, object> Snapshot = new Dictionary<string, object>();
+        internal int SnapSeq, CfgVer;
+        internal readonly ConcurrentDictionary<string, byte> Watch = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+        internal void BumpCfg() => Interlocked.Increment(ref CfgVer);
+
+        // Device test bench (Cluster Studio > Devices)
+        internal volatile bool RingOpen, ReconnectRing;
+        internal volatile string RingError;
+        internal volatile int RingFps;
+        internal volatile int[][] RawFrame;       // 60 x RGB, physical LED order, shown while fresh
+        internal int RawTick;
+        internal volatile string ScreenTest = "";
+        // Stream Deck / external actions
+        internal volatile int Page;
+        internal volatile bool RingAsleep;
+        int _idleSince = Environment.TickCount;
+        internal volatile bool RingOff, FxOff;
+        internal long UdpPackets; internal DateTime UdpLast = DateTime.MinValue;
+        internal string CurrentGame => _lastGame ?? "";
+        internal IEnumerable<string> CustomKeys => _custom.Keys.Concat(_customText.Keys).Distinct(StringComparer.OrdinalIgnoreCase);
+
+        public void DataUpdate(PluginManager pm, ref GameData data)
+        {
+            if (Environment.TickCount - _lastCfgCheck > 2000) { _lastCfgCheck = Environment.TickCount; LoadConfig(false); }
+
+            bool running = data.GameRunning && data.NewData != null;
+            string game = running ? (data.GameName ?? "") : "";
+            var pv = Preview;
+            if (pv != null && Environment.TickCount - pv.Tick > 4000) { Preview = pv = null; BumpCfg(); }
+            var st = SimTel;
+            if (st != null && Environment.TickCount - SimTelTick > 4000) { SimTel = st = null; }
+            bool sim = !running && pv != null && st != null;
+
+            Config c = pv?.Config ?? _c;
+            Profile p = null;
+            int pIndex = -1;
+            if (pv != null) { pIndex = pv.Profile; p = (pIndex >= 0 && pIndex < c.Profiles.Count) ? c.Profiles[pIndex] : null; }
+            else if (running) { p = FindProfile(c, game); pIndex = p == null ? -1 : c.Profiles.IndexOf(p); }
+
+            if (running && game != _lastGame) { _lastGame = game; Log("Game detected: \"" + game + "\" -> profile \"" + (FindProfile(_c, game)?.Game ?? "none") + "\""); }
+
+            double rpmPct = sim ? SimNum(st, "_RpmPct") : running ? RpmPercent(pm) : 0;
+            bool shift = sim ? SimNum(st, "_Shift") > 0 : running && IsShift(pm, c);
+
+            // ---- ring ----
+            var frame = new byte[Leds][];
+            bool idle = p == null || (!running && !sim);
+            if (!idle || pv != null) _idleSince = Environment.TickCount;   // studio open or a game running keeps it awake
+            double idleMin = (Environment.TickCount - _idleSince) / 60000.0;
+            RingAsleep = idle && c.IdleOffMinutes > 0 && idleMin >= c.IdleOffMinutes;
+            if (idle)
+            {
+                string mode = (c.IdleMode ?? "glow").ToLowerInvariant();
+                if (RingAsleep || mode == "off") Fill(frame, new[] { 0, 0, 0 }, c);
+                else if (mode == "breathe")
+                {
+                    double k = 0.15 + 0.85 * (0.5 + 0.5 * Math.Sin(Environment.TickCount / 1000.0 * 1.6));
+                    var ic = c.IdleColor ?? new[] { 20, 0, 40 };
+                    Fill(frame, new[] { (int)(ic[0] * k), (int)(ic[1] * k), (int)(ic[2] * k) }, c);
+                }
+                else Fill(frame, c.IdleColor, c);
+            }
+            else
+            {
+                Fill(frame, new[] { 0, 0, 0 }, c);
+                bool flashOn = ((long)Environment.TickCount * c.FlashHz * 2 / 1000) % 2 == 0;
+                foreach (var z in p.Zones)
+                {
+                    string type = (z.Type ?? "").ToLowerInvariant();
+                    double level;
+                    if (type == "rpm") level = Clamp01((rpmPct - z.BarStartPercent) / Math.Max(1, 100 - z.BarStartPercent));
+                    else
+                    {
+                        double raw = sim ? SimNum(st, z.Property) : Read(pm, z.Property);
+                        if (double.IsNaN(raw)) level = double.NaN;
+                        else if (type == "flag") level = (z.Invert ? raw < z.Threshold : raw > z.Threshold) ? 1 : 0;
+                        else { level = Clamp01((raw - z.Min) / (z.Max - z.Min == 0 ? 1 : z.Max - z.Min)); if (z.Invert) level = 1 - level; }
+                    }
+                    DrawZone(frame, z, type, level, shift, flashOn, p, c);
+                }
+                if (shift && p.ShiftFlash == "all") Fill(frame, flashOn ? p.ShiftColor : new[] { 0, 0, 0 }, c);
+            }
+            var testFrame = RawFrame;
+            if (testFrame != null && Environment.TickCount - RawTick < 1500)
+                for (int i = 0; i < Leds && i < testFrame.Length; i++) frame[i] = Scale(testFrame[i], c);
+            if (RingOff) frame = Blank();
+            lock (_lock) { _frame = frame; _dirty = true; }
+
+            // ---- telemetry snapshot for the screen + editor (SSE stream) ----
+            var snap = new Dictionary<string, object>
+            {
+                ["_Running"] = running, ["_Game"] = game, ["_Preview"] = pv != null, ["_Sim"] = sim,
+                ["_Profile"] = pIndex, ["_CfgVer"] = CfgVer, ["_RpmPct"] = Math.Round(rpmPct, 2), ["_Shift"] = shift,
+                ["_Matched"] = running ? FindProfile(_c, game)?.Game : null, ["_ScreenTest"] = ScreenTest,
+                ["_Page"] = pv != null ? pv.Page : Page, ["_FxOff"] = FxOff, ["_RingOff"] = RingOff,
+                ["_IdleSec"] = idle ? (int)((Environment.TickCount - _idleSince) / 1000) : 0, ["_RingAsleep"] = RingAsleep
+            };
+            if (sim) { foreach (var kv in st) if (!kv.Key.StartsWith("_")) snap[kv.Key] = kv.Value; }
+            else if (running)
+            {
+                foreach (var key in Watch.Keys)
+                {
+                    if (key.StartsWith("custom:", StringComparison.OrdinalIgnoreCase)) continue;
+                    snap[key] = Plain(pm, key);
+                }
+                foreach (var kv in _custom) snap["custom:" + kv.Key] = kv.Value;
+                foreach (var kv in _customText) snap["custom:" + kv.Key] = kv.Value;
+            }
+            Snapshot = snap;
+            Interlocked.Increment(ref SnapSeq);
+        }
+
+        static double SimNum(Dictionary<string, object> st, string key)
+        {
+            if (st == null || string.IsNullOrEmpty(key) || !st.TryGetValue(key.Trim(), out var v) || v == null) return double.NaN;
+            return TryD(v, out var d) ? d : double.NaN;
+        }
+
+        static object Plain(PluginManager pm, string prop)
+        {
+            try
+            {
+                var v = pm.GetPropertyValue(prop);
+                if (v == null) return null;
+                if (v is bool || v is string) return v;
+                if (v is TimeSpan ts) return Math.Round(ts.TotalSeconds, 3);
+                if (v is IConvertible) { try { return Math.Round(Convert.ToDouble(v, CultureInfo.InvariantCulture), 4); } catch { } }
+                return v.ToString();
+            }
+            catch { return null; }
+        }
+
+        internal Config CurrentConfig => _c;
+        internal string ConfigPath => _cfgPath;
+        internal void LogLine(string m) => Log(m);
+        // Actions for Stream Deck, button boxes, scripts: GET/POST http://127.0.0.1:34568/api/action/<name>
+        internal object DoAction(string name, string value)
+        {
+            name = (name ?? "").ToLowerInvariant();
+            int.TryParse(value, out int v);
+            switch (name)
+            {
+                case "page-next": Page++; break;
+                case "page-prev": Page = Math.Max(0, Page - 1); break;
+                case "page": Page = Math.Max(0, v - 1); break;
+                case "brightness-up": _c.Brightness = Math.Min(100, _c.Brightness + 10); break;
+                case "brightness-down": _c.Brightness = Math.Max(5, _c.Brightness - 10); break;
+                case "brightness": _c.Brightness = Math.Max(0, Math.Min(100, v)); break;
+                case "ring-toggle": RingOff = !RingOff; break;
+                case "effects-toggle": FxOff = !FxOff; break;
+                default: return new { ok = false, error = "Unknown action. Try page-next, page-prev, page?value=2, brightness-up, brightness-down, ring-toggle, effects-toggle" };
+            }
+            Interlocked.Increment(ref SnapSeq);
+            return new { ok = true, action = name, page = Page + 1, brightness = _c.Brightness, ringOff = RingOff, effectsOff = FxOff };
+        }
+
+        internal string[] LogTail(int n)
+        {
+            try { var all = File.ReadAllLines(_logPath); return all.Skip(Math.Max(0, all.Length - n)).ToArray(); }
+            catch { return new string[0]; }
+        }
+
+        static Profile FindProfile(Config c, string game)
+        {
+            string g = Norm(game);
+            Profile exact = null, partial = null, def = null;
+            foreach (var p in c.Profiles)
+            {
+                foreach (var alias in (p.Game ?? "").Split('|'))
+                {
+                    string a = Norm(alias);
+                    if (a.Length == 0) continue;
+                    if (a == "default") { def = def ?? p; continue; }
+                    if (a == g) exact = exact ?? p;
+                    else if (g.Length > 0 && (g.Contains(a) || a.Contains(g))) partial = partial ?? p;
+                }
+            }
+            if (exact != null || partial != null) return exact ?? partial;
+            // same game series under another name: SimHub's code (FH5) vs. the full name (ForzaHorizon6), and so on
+            string fam = Family(g);
+            if (fam != null)
+                foreach (var p in c.Profiles)
+                    foreach (var alias in (p.Game ?? "").Split('|'))
+                        if (Family(Norm(alias)) == fam) return p;
+            return def;
+        }
+
+        static string Family(string n)
+        {
+            if (string.IsNullOrEmpty(n)) return null;
+            if (n.Contains("forzahorizon") || System.Text.RegularExpressions.Regex.IsMatch(n, "^fh\\d*$")) return "forzahorizon";
+            if (n.Contains("forzamotorsport") || System.Text.RegularExpressions.Regex.IsMatch(n, "^fm\\d*$")) return "forzamotorsport";
+            if (n.StartsWith("wreckfest")) return "wreckfest";
+            if (n.StartsWith("beamng")) return "beamng";
+            if (n.StartsWith("assettocorsacompetizione") || n == "acc") return "acc";
+            if (n.StartsWith("assettocorsaevo") || n == "ace") return "acevo";
+            if (n.StartsWith("assettocorsa") || n == "ac") return "ac";
+            return null;
+        }
+
+        static string Norm(string s) => new string((s ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
+
+        bool IsShift(PluginManager pm, Config c)
+        {
+            double red = Num(pm, "DataCorePlugin.GameData.CarSettings_RPMRedLineReached");
+            if (!double.IsNaN(red)) return red > 0;
+            return RpmPercent(pm) >= c.FallbackShiftPercent;
+        }
+
+        double RpmPercent(PluginManager pm)
+        {
+            double pct = Num(pm, "DataCorePlugin.GameData.CarSettings_CurrentDisplayedRPMPercent");
+            if (!double.IsNaN(pct)) return pct;
+            double rpm = Num(pm, "DataCorePlugin.GameData.Rpms"), max = Num(pm, "DataCorePlugin.GameData.MaxRpm");
+            return (max > 0 && !double.IsNaN(rpm)) ? rpm / max * 100 : 0;
+        }
+
+        void DrawZone(byte[][] f, Zone z, string type, double level, bool shift, bool flashOn, Profile p, Config c)
+        {
+            int len = ZoneLen(z);
+            if (len == 0) return;
+            var bg = z.Background;   // black = see-through, so zones underneath stay visible
+            if (bg != null && bg.Length >= 3 && bg[0] + bg[1] + bg[2] > 0) for (int i = 0; i < len; i++) Put(f, z, i, len, bg, c);
+            if (type == "rpm" && shift && p.ShiftFlash == "zone")
+            {
+                if (flashOn) for (int i = 0; i < len; i++) Put(f, z, i, len, p.ShiftColor, c);
+                return;
+            }
+            if (double.IsNaN(level)) return;
+            var cols = z.Colors != null && z.Colors.Count > 0 ? z.Colors : new List<int[]> { new[] { 255, 255, 255 } };
+            if (type == "flag")
+            {
+                if (level > 0.5 && (!z.Flash || flashOn)) for (int i = 0; i < len; i++) Put(f, z, i, len, cols[0], c);
+                return;
+            }
+            int lit = (int)Math.Round(level * len);
+            int[] valueCol = Gradient(cols, level);
+            for (int i = 0; i < lit; i++)
+                Put(f, z, i, len, z.ColorMode == "value" ? valueCol : cols[Math.Min(cols.Count - 1, i * cols.Count / len)], c);
+        }
+
+        static int[] Gradient(List<int[]> cols, double t)
+        {
+            if (cols.Count == 1) return cols[0];
+            double x = t * (cols.Count - 1);
+            int i = Math.Min(cols.Count - 2, (int)x);
+            double k = x - i;
+            var a = cols[i]; var b = cols[i + 1];
+            return new[] { (int)(a[0] + (b[0] - a[0]) * k), (int)(a[1] + (b[1] - a[1]) * k), (int)(a[2] + (b[2] - a[2]) * k) };
+        }
+
+        static int ZoneLen(Zone z) => z.Leds != null && z.Leds.Count > 0 ? Math.Min(Leds, z.Leds.Count) : Math.Max(0, Math.Min(Leds, z.Length));
+
+        // i = position along the zone (0 = fill start)
+        static void Put(byte[][] f, Zone z, int i, int len, int[] col, Config c)
+        {
+            int logical = z.Leds != null && z.Leds.Count > 0 ? z.Leds[Math.Min(i, z.Leds.Count - 1)] : z.Start + (z.Reverse ? len - 1 - i : i);
+            int phys = (c.RingReverse ? -logical : logical) + c.RingOffset;
+            phys = ((phys % Leds) + Leds) % Leds;
+            f[phys] = Scale(col, c);
+        }
+
+        static void Fill(byte[][] f, int[] col, Config c) { var b = Scale(col, c); for (int i = 0; i < Leds; i++) f[i] = b; }
+
+        static byte[] Scale(int[] col, Config c)
+        {
+            if (col == null || col.Length < 3) return new byte[3];
+            double k = Math.Max(0, Math.Min(100, c.Brightness)) / 100.0;
+            return new[] { B(col[0] * k), B(col[1] * k), B(col[2] * k) };
+        }
+
+        static byte B(double v) => (byte)Math.Max(0, Math.Min(255, v));
+        static double Clamp01(double v) => double.IsNaN(v) ? 0 : Math.Max(0, Math.Min(1, v));
+        static byte[][] Blank() { var f = new byte[Leds][]; for (int i = 0; i < Leds; i++) f[i] = new byte[3]; return f; }
+
+        double Read(PluginManager pm, string prop)
+        {
+            if (string.IsNullOrWhiteSpace(prop)) return double.NaN;
+            if (prop.StartsWith("custom:", StringComparison.OrdinalIgnoreCase))
+                return _custom.TryGetValue(prop.Substring(7).Trim(), out var v) ? v : double.NaN;
+            return Num(pm, prop.Trim());
+        }
+
+        static double Num(PluginManager pm, string prop)
+        {
+            try
+            {
+                var v = pm.GetPropertyValue(prop);
+                if (v == null) return double.NaN;
+                if (v is bool b) return b ? 1 : 0;
+                if (v is TimeSpan ts) return ts.TotalSeconds;
+                return Convert.ToDouble(v, CultureInfo.InvariantCulture);
+            }
+            catch { return double.NaN; }
+        }
+
+        // ---------- custom game input (UDP) ----------
+        // Send JSON like {"health":0.75,"ammo":12,"hit":1}  or  health=0.75;ammo=12
+        // Read in profiles as custom:health, custom:ammo, ...
+        void EnsureUdp()
+        {
+            int port = _c.CustomUdpPort;
+            if (port == _udpPort) return;
+            try { _udp?.Close(); } catch { }
+            _udp = null; _udpPort = port;
+            if (port <= 0) return;
+            try
+            {
+                _udp = new UdpClient(new IPEndPoint(IPAddress.Loopback, port));
+                EditorServer.NoInherit(_udp.Client);
+                _udpThread = new Thread(UdpLoop) { IsBackground = true, Name = "LianLiRingUdp" };
+                _udpThread.Start(_udp);
+                Log("Custom UDP input listening on 127.0.0.1:" + port);
+            }
+            catch (Exception e) { Log("UDP listen failed: " + e.Message); }
+        }
+
+        void UdpLoop(object o)
+        {
+            var udp = (UdpClient)o;
+            var js = new JavaScriptSerializer();
+            var ep = new IPEndPoint(IPAddress.Any, 0);
+            while (_running)
+            {
+                try
+                {
+                    string msg = Encoding.UTF8.GetString(udp.Receive(ref ep)).Trim();
+                    if (msg.StartsWith("{"))
+                    {
+                        foreach (var kv in js.Deserialize<Dictionary<string, object>>(msg)) SetCustom(kv.Key, kv.Value);
+                        Interlocked.Increment(ref UdpPackets); UdpLast = DateTime.Now;
+                    }
+                    else
+                    {
+                        foreach (var part in msg.Split(';', '\n', ','))
+                        {
+                            var kv = part.Split('=');
+                            if (kv.Length == 2 && kv[0].Trim().Length > 0) SetCustom(kv[0].Trim(), kv[1].Trim());
+                        }
+                        Interlocked.Increment(ref UdpPackets); UdpLast = DateTime.Now;
+                    }
+                }
+                catch (ObjectDisposedException) { return; }
+                catch (SocketException) { return; }
+                catch { }
+            }
+        }
+
+        // numbers (and true/false) drive zones and meters; any other text (a weapon name, say) is kept for text gauges
+        void SetCustom(string key, object v)
+        {
+            if (v == null) return;
+            if (TryD(v, out var d)) { _custom[key] = d; _customText.TryRemove(key, out _); }
+            else { _customText[key] = Convert.ToString(v, CultureInfo.InvariantCulture); _custom.TryRemove(key, out _); }
+        }
+
+        static bool TryD(object v, out double d)
+        {
+            d = 0;
+            if (v is bool b) { d = b ? 1 : 0; return true; }
+            if (v is string str) { if (bool.TryParse(str, out var sb)) { d = sb ? 1 : 0; return true; } return double.TryParse(str, NumberStyles.Float, CultureInfo.InvariantCulture, out d); }
+            try { d = Convert.ToDouble(v, CultureInfo.InvariantCulture); return true; } catch { return false; }
+        }
+
+        // ---------- USB worker ----------
+        void WorkerLoop()
+        {
+            var ring = new Ring();
+            int sent = 0; long fpsT = Environment.TickCount;
+            while (_running)
+            {
+                if (ReconnectRing) { ReconnectRing = false; ring.Close(); RingOpen = false; }
+                if (!ring.IsOpen)
+                {
+                    string err = ring.Open();
+                    if (err != null) { if (err != RingError) Log("Open failed: " + err); RingError = err; RingOpen = false; RingFps = 0; Thread.Sleep(2000); continue; }
+                    Log("Ring opened"); RingError = null; RingOpen = true;
+                    _dirty = true;
+                }
+                byte[][] f = null;
+                lock (_lock) { if (_dirty) { f = _frame; _dirty = false; } }
+                if (f != null) { if (ring.Send(f)) sent++; else { Log("Write failed, reopening"); RingError = "USB write failed"; ring.Close(); RingOpen = false; } }
+                if (Environment.TickCount - fpsT >= 1000) { RingFps = sent; sent = 0; fpsT = Environment.TickCount; }
+                Thread.Sleep(8);
+            }
+            ring.Send(Blank());
+            ring.Close();
+        }
+
+        // ---------- config ----------
+        void LoadConfig(bool first)
+        {
+            try
+            {
+                var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                if (!File.Exists(_cfgPath))
+                {
+                    File.WriteAllText(_cfgPath, js.Serialize(_c));
+                    _cfgStamp = File.GetLastWriteTimeUtc(_cfgPath);
+                    Log("Wrote default LianLiRing.json");
+                }
+                else
+                {
+                    var stamp = File.GetLastWriteTimeUtc(_cfgPath);
+                    if (first || stamp != _cfgStamp)
+                    {
+                        _cfgStamp = stamp;
+                        string text = File.ReadAllText(_cfgPath);
+                        if (text.Contains("\"Profiles\""))
+                        {
+                            _c = js.Deserialize<Config>(text) ?? DefaultConfig();
+                            Log("Config loaded: " + _c.Profiles.Count + " profiles");
+                            BumpCfg();
+                        }
+                        else
+                        {
+                            // v1 settings file - keep calibration, add default profile
+                            var old = js.Deserialize<Dictionary<string, object>>(text);
+                            var c = DefaultConfig();
+                            if (old.TryGetValue("Brightness", out var br) && TryD(br, out var brd)) c.Brightness = (int)brd;
+                            _c = c;
+                            File.WriteAllText(_cfgPath, js.Serialize(_c));
+                            _cfgStamp = File.GetLastWriteTimeUtc(_cfgPath);
+                            Log("Upgraded v1 settings to v2 config");
+                        }
+                    }
+                }
+            }
+            catch (Exception e) { Log("Config error: " + e.Message); }
+            EnsureUdp();
+        }
+
+        static Config DefaultConfig()
+        {
+            var c = new Config();
+            c.Profiles.Add(new Profile
+            {
+                Game = "Default",
+                ShiftFlash = "zone",
+                Zones = { new Zone { Name = "RPM", Type = "rpm", Start = 0, Length = 24 } }
+            });
+            return c;
+        }
+
+        void Log(string m) { try { File.AppendAllText(_logPath, DateTime.Now.ToString("HH:mm:ss ") + m + "\r\n"); } catch { } }
+    }
+
+    class Ring
+    {
+        const ushort Vid = 0x0416, Pid = 0x8050;
+        IntPtr _ctx = IntPtr.Zero, _h = IntPtr.Zero;
+        public bool IsOpen => _h != IntPtr.Zero;
+
+        public string Open()
+        {
+            try
+            {
+                if (_ctx == IntPtr.Zero && LibUsb.libusb_init(out _ctx) != 0) return "libusb could not start";
+                int n = (int)LibUsb.libusb_get_device_list(_ctx, out IntPtr list);
+                if (n < 0) return "Could not list USB devices (error " + n + ")";
+                IntPtr dev = IntPtr.Zero;
+                try
+                {
+                    var desc = new byte[18];
+                    for (int i = 0; i < n; i++)
+                    {
+                        IntPtr d = Marshal.ReadIntPtr(list, i * IntPtr.Size);
+                        if (LibUsb.libusb_get_device_descriptor(d, desc) != 0) continue;
+                        int vid = desc[8] | desc[9] << 8, pid = desc[10] | desc[11] << 8;
+                        if (vid == Vid && pid == Pid) { dev = d; break; }
+                    }
+                    if (dev == IntPtr.Zero) return "Ring not found on USB (is the screen's USB cable connected?)";
+                    int r = LibUsb.libusb_open(dev, out _h);
+                    if (r != 0) { _h = IntPtr.Zero; return Explain(r, "open"); }
+                }
+                finally { LibUsb.libusb_free_device_list(list, 1); }
+                int cr = LibUsb.libusb_claim_interface(_h, 0);
+                if (cr != 0) { Close(); return Explain(cr, "claim"); }
+                return null;
+            }
+            catch (DllNotFoundException) { return "libusb-1.0.dll not found: re-run build_and_install.bat"; }
+            catch (BadImageFormatException) { return "Wrong libusb build for SimHub (32/64-bit): re-run build_and_install.bat"; }
+            catch (EntryPointNotFoundException e) { return "libusb is too old: " + e.Message; }
+        }
+
+        static string Explain(int code, string step)
+        {
+            switch (code)
+            {
+                case -3: return "Ring is in use by another app: quit L-Connect 3 and its service (LConnect3Service)";
+                case -6: return "Ring is busy: quit L-Connect 3 / SignalRGB / OpenRGB";
+                case -4: return "Ring was unplugged";
+                case -12: return "Ring has no WinUSB driver: assign WinUSB with Zadig";
+                default: return "USB " + step + " failed (libusb error " + code + ")";
+            }
+        }
+
+        public bool Send(byte[][] colors)
+        {
+            if (!IsOpen) return false;
+            for (int off = 0; off < 60; off += 20)
+            {
+                var p = new byte[64];
+                p[0] = 0x11; p[1] = (byte)off;
+                for (int i = 0; i < 20; i++)
+                {
+                    var c = colors[off + i];
+                    p[4 + i * 3] = c[0]; p[5 + i * 3] = c[1]; p[6 + i * 3] = c[2];
+                }
+                if (LibUsb.libusb_bulk_transfer(_h, 0x01, p, p.Length, out _, 200) != 0) return false;
+            }
+            return true;
+        }
+
+        public void Close()
+        {
+            if (_h != IntPtr.Zero) { LibUsb.libusb_release_interface(_h, 0); LibUsb.libusb_close(_h); _h = IntPtr.Zero; }
+        }
+    }
+
+    static class LibUsb
+    {
+        const string Dll = "libusb-1.0.dll";
+        [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr LoadLibrary(string path);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern IntPtr libusb_get_device_list(IntPtr ctx, out IntPtr list);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern void libusb_free_device_list(IntPtr list, int unref);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern int libusb_get_device_descriptor(IntPtr dev, [Out] byte[] desc);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern int libusb_open(IntPtr dev, out IntPtr handle);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern int libusb_init(out IntPtr ctx);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern IntPtr libusb_open_device_with_vid_pid(IntPtr ctx, ushort vid, ushort pid);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern int libusb_claim_interface(IntPtr h, int iface);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern int libusb_release_interface(IntPtr h, int iface);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern void libusb_close(IntPtr h);
+        [DllImport(Dll, CallingConvention = CallingConvention.Winapi)] public static extern int libusb_bulk_transfer(IntPtr h, byte ep, byte[] data, int len, out int transferred, uint timeout);
+    }
+}

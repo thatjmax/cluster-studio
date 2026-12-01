@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cluster Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira:wght@400;500;600;700&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Chakra+Petch:wght@500;700&family=Share+Tech+Mono&family=VT323&family=Michroma&family=Audiowide&family=Black+Ops+One&family=Special+Elite&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+/* VOICE: a modern design tool built for a race-car cluster: calm chrome, the device is the hero
+   IDEA: a race engineer's bench: the lit binnacle in the middle, tools on either side
+   PICTURE: the 8.8" screen + 60-LED ring, centred, running a demo lap, edited in place
+   COLOUR and TYPE: graphite chrome (night cockpit, both themes), signal red for selection + primary, shift green for live; Saira
+   LAYOUT: top bar · rail | library | canvas | inspector; no page scroll on desktop */
+:root{color-scheme:dark;--bg:#0b0d10;--chrome:#101318;--panel:#14181e;--raise:#1b2028;--hover:#222833;--line:#242a33;--line2:#2f3641;--ink:#eef1f5;--mute:#8b95a4;--dim:#5d6674;--acc:#ff3b30;--acc2:#ff6a5f;--go:#30d158;--amb:#ffb21e;--r:12px;--f:Saira,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 var(--f);overflow:hidden}
+h1,h2,h3{margin:0;font-weight:700;line-height:1.15}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;border-radius:9px;min-height:34px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:600;white-space:nowrap}
+button:disabled{opacity:.35;cursor:default}
+.btn{background:var(--raise);border:1px solid var(--line2)}.btn:hover:not(:disabled){background:var(--hover)}
+.pri{background:var(--acc);color:#fff}.pri:hover{background:var(--acc2)}
+.icon{width:34px;padding:0;color:var(--mute)}.icon:hover:not(:disabled){background:var(--raise);color:var(--ink)}
+.ic{width:18px;height:18px;flex:none}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,select,textarea{background:var(--bg);border:1px solid var(--line2);border-radius:8px;padding:6px 9px;min-height:34px;width:100%;font-size:14px}
+input:hover,select:hover{border-color:#3a4250}
+input[type=number]{font-variant-numeric:tabular-nums}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);min-height:24px}
+@media(pointer:coarse){button,input,select{min-height:44px}.icon{width:44px}}
+
+/* top bar */
+.bar{height:56px;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--chrome);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px;font:700 16px var(--f);padding-right:6px}
+.brand i{width:26px;height:18px;border:2px solid var(--acc);border-radius:5px;display:grid;place-items:center}.brand i::after{content:"";width:12px;height:6px;border-radius:2px;background:var(--go)}
+.sep{width:1px;height:24px;background:var(--line2)}
+.prof{gap:9px;padding:0 10px 0 8px;min-height:38px;background:var(--raise);border:1px solid var(--line2)}
+.prof .dot{width:10px;height:10px;border-radius:3px}.prof small{color:var(--mute);font-weight:500}
+.grow{flex:1}
+.pill{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mute);padding:6px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill b{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
+.pill[data-s=live] b{background:var(--go);box-shadow:0 0 8px var(--go)}.pill[data-s=game] b{background:var(--acc);box-shadow:0 0 8px var(--acc);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.4}}
+#save[data-dirty=true]::after{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
+
+/* app grid */
+.app{display:grid;grid-template-columns:64px 236px minmax(0,1fr) 300px;height:calc(100dvh - 56px)}
+.rail{background:var(--chrome);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:4px;padding:10px 8px}
+.rail button{flex-direction:column;gap:3px;height:58px;font-size:11px;font-weight:600;color:var(--mute);padding:0}
+.rail button .ic{width:22px;height:22px}
+.rail button:hover{background:var(--raise);color:var(--ink)}
+.rail button[aria-pressed=true]{background:var(--raise);color:var(--ink);box-shadow:inset 3px 0 0 var(--acc)}
+.side,.insp{background:var(--panel);overflow-y:auto;scrollbar-width:thin}
+.side{border-right:1px solid var(--line)}.insp{border-left:1px solid var(--line)}
+.sec{padding:14px 16px;border-bottom:1px solid var(--line)}
+.sec>h3{font-size:12px;font-weight:600;color:var(--mute);margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.title{padding:16px 16px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.title h2{font-size:16px;white-space:nowrap}.title .grow{flex:1}
+.title .tag{width:30px;height:30px;border-radius:8px;background:var(--raise);display:grid;place-items:center;color:var(--ink);flex:none}
+.title .tag svg{width:22px;height:14px}
+.p{color:var(--mute);font-size:13px;margin:0}
+
+/* canvas */
+.canvas{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#161b22 0%,#0b0d10 70%);display:flex;align-items:center;justify-content:center}
+.canvas::before{content:"";position:absolute;inset:0;background-image:radial-gradient(#ffffff0d 1px,transparent 1px);background-size:22px 22px;pointer-events:none}
+.device{position:relative;user-select:none;touch-action:none;filter:drop-shadow(0 30px 50px #000c)}
+.scaler{position:absolute;left:0;top:0;width:2060px;height:620px;transform-origin:0 0}
+.scaler>svg{position:absolute;inset:0;width:2060px;height:620px;overflow:visible}
+.screen{position:absolute;left:70px;top:70px;width:1920px;height:480px;overflow:hidden;border-radius:6px}
+.guides{position:absolute;inset:0;pointer-events:none;z-index:5}
+.guides i{position:absolute;background:#ff3bff;box-shadow:0 0 0 1px #ff3bff55}
+.chip{position:absolute;top:14px;left:50%;transform:translateX(-50%);font-size:12.5px;color:var(--mute);background:#0b0d10cc;border:1px solid var(--line);padding:6px 14px;border-radius:99px;backdrop-filter:blur(8px);white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis;z-index:6}
+.transport{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:10px;background:#14181ee6;border:1px solid var(--line2);border-radius:14px;padding:6px 14px 6px 6px;backdrop-filter:blur(10px);box-shadow:0 10px 30px #0008;z-index:6}
+.transport .icon{color:var(--ink);background:var(--raise)}
+.transport input{width:min(300px,30vw)}
+.transport span{font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums;min-width:132px;white-space:nowrap}
+.transport .lv{color:var(--go);font-weight:600}
+.transport .src{min-width:170px}#demoCtl{display:flex;align-items:center;gap:10px;min-width:0}
+.bench{position:absolute;right:16px;bottom:84px;width:300px;max-height:calc(100% - 110px);overflow-y:auto;background:#14181ef2;border:1px solid var(--line2);border-radius:14px;box-shadow:0 18px 40px #000a;backdrop-filter:blur(10px);z-index:8;padding:12px 14px}
+.bench h3{font-size:13px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+.bench .sl{display:grid;grid-template-columns:78px 1fr 58px;align-items:center;gap:8px;font-size:12.5px;color:var(--mute);margin-bottom:4px}
+.bench .sl b{color:var(--ink);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.bench .tg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:10px 0}
+.bench .tg button{min-height:32px;background:var(--raise);border:1px solid var(--line);font-size:12.5px}
+.bench .tg button[aria-pressed=true]{background:#ffd60a;color:#000;border-color:#ffd60a}
+.bench .hit{width:100%;background:#ff3b3022;border:1px solid var(--acc);color:#fff}
+.dev{background:var(--raise);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:10px}
+.dev header{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.dev header svg{width:34px;height:24px;flex:none}
+.dev header b{display:block;font-size:14px}.dev header small{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:12px}
+.dev header small i{width:7px;height:7px;border-radius:50%;background:var(--dim)}
+.dev[data-s=ok] header small i{background:var(--go);box-shadow:0 0 6px var(--go)}.dev[data-s=warn] header small i{background:var(--amb)}.dev[data-s=bad] header small i{background:var(--acc)}
+.dev .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.dev .acts button{flex:1;min-height:32px;font-size:12.5px}
+.dev .fx{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px}
+.dev .fx button{min-height:30px;font-size:12px;background:var(--panel);border:1px solid var(--line);color:var(--mute)}
+.dev .fx button[aria-pressed=true]{color:#fff;border-color:var(--acc);background:#ff3b3018}
+.dev .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12px;color:var(--mute)}.dev .kv b{color:var(--ink);font-weight:500;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pages{position:absolute;top:14px;left:16px;display:flex;gap:4px;z-index:7;background:#0b0d10cc;border:1px solid var(--line);border-radius:10px;padding:3px;backdrop-filter:blur(8px);max-width:40%;overflow-x:auto}
+.pages[hidden]{display:none}.pages button{min-height:28px;font-size:12.5px;color:var(--mute);padding:0 10px}.pages button[aria-pressed=true]{background:var(--hover);color:var(--ink)}.pages .ic{width:15px;height:15px}
+.cchip{justify-content:flex-start;gap:8px;width:100%;background:var(--bg);border:1px solid var(--line2);min-height:36px;padding:0 8px;font-weight:500}
+.cchip i{width:20px;height:20px;border-radius:6px;border:1px solid #ffffff2a;flex:none}.cchip span{flex:1;text-align:left;color:var(--mute);font-size:12.5px}.cchip small{color:var(--dim);font:500 11.5px ui-monospace,Consolas,monospace}
+.cchip:hover{border-color:#3a4250}
+.cdot{width:28px;height:28px;min-height:28px;border-radius:50%;padding:0;border:2px solid #ffffff2a;flex:none}
+.cpop{width:254px}.cpal{padding:12px}.cpal h4{margin:0 0 8px;font-size:11px;color:var(--dim);font-weight:600}
+.cpal .grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:12px}.cpal .grid button{aspect-ratio:1;min-height:0;height:auto;padding:0;border-radius:7px;border:1px solid #ffffff22}
+.cpal .grid button[aria-pressed=true]{box-shadow:0 0 0 2px var(--raise),0 0 0 4px #fff}
+.hexrow{display:flex;gap:8px;align-items:center}.hexrow input[type=color]{width:36px;height:34px;min-height:34px;border-radius:8px;padding:0;border:1px solid var(--line2)}.hexrow input[type=color]::-webkit-color-swatch{border-radius:7px}
+.hexrow .hex{font:500 13px ui-monospace,Consolas,monospace;text-transform:uppercase}
+.tpl .tg{color:var(--acc2)!important;font-weight:600!important}
+.sdrow{display:grid;grid-template-columns:1fr auto auto;gap:6px;align-items:center;font-size:12.5px;margin-bottom:4px}.sdrow button{min-height:28px;padding:0 8px;font-size:12px}.sdrow .ic{width:14px;height:14px}
+pre.log{background:#000;border:1px solid var(--line);border-radius:8px;padding:8px;font:11px/1.4 ui-monospace,Consolas,monospace;color:#b8c0cc;max-height:180px;overflow:auto;white-space:pre-wrap;margin:8px 0 0}
+.fxl{list-style:none;margin:0;padding:0;display:grid;gap:6px}.fxl li{display:flex;align-items:center;gap:6px}
+.fxc{flex:1;justify-content:flex-start;text-align:left;background:var(--raise);border:1px solid var(--line);padding:8px 10px;min-height:52px;white-space:normal}
+.fxc span{display:grid;gap:1px}.fxc b{font-size:13px}.fxc small{color:var(--mute);font-weight:400;font-size:11.5px;line-height:1.3}
+.fxc[aria-current=true]{border-color:var(--acc);background:#ff3b3014}
+.tog.mini{width:auto;flex:none}
+.rng{display:flex;align-items:center;gap:10px}.rng input{flex:1}.rng b{font-size:12.5px;font-weight:600;min-width:62px;text-align:right;font-variant-numeric:tabular-nums}
+.el-fill,.el-seg{display:flex;gap:4px}.el-fill.v,.el-seg.v{flex-direction:column}.el-fill i,.el-seg i{flex:1;border-radius:4px}.el-fill{gap:0}.el-fill i{border-radius:0}
+.ov-el{position:absolute;pointer-events:none}
+.smini{width:30px;height:12px;vertical-align:-2px}.smini path{stroke:var(--acc2);stroke-width:2.4;stroke-linecap:round}
+.title .tag .smini{width:26px;height:12px}
+.sidepick{position:relative;height:96px;margin-top:10px;border-radius:10px;background:var(--bg);border:1px solid var(--line2)}
+.sidepick span{position:absolute;inset:26px 40px;display:grid;place-items:center;border:1px dashed #ffffff22;border-radius:6px;color:var(--dim);font-size:11.5px}
+.sidepick button{position:absolute;min-height:0;padding:0;font-size:11px;color:var(--mute);background:#ffffff08;border:1px solid var(--line2)}
+.sidepick button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc);box-shadow:0 0 12px #ff3b3088}
+.sp-top{left:40px;right:40px;top:6px;height:16px}.sp-bottom{left:40px;right:40px;bottom:6px;height:16px}.sp-left{left:6px;top:26px;bottom:26px;width:30px;writing-mode:vertical-rl}.sp-right{right:6px;top:26px;bottom:26px;width:30px;writing-mode:vertical-rl}
+.epop{width:300px}.epop .ls button{min-height:48px;justify-content:flex-start}.epop small{color:var(--mute);font-size:11.5px;font-weight:400}
+.ftool{position:absolute;display:none;gap:2px;background:#1b2028f2;border:1px solid var(--line2);border-radius:10px;padding:3px;box-shadow:0 8px 24px #0009;z-index:7;transform:translate(-50%,-100%)}
+.ftool.on{display:flex}.ftool b{font-size:12px;padding:0 8px 0 6px;display:flex;align-items:center;color:var(--mute);font-weight:600}
+.ftool .icon{width:30px;min-height:30px}
+
+/* dash widgets (shared with the cluster) */
+.w{position:absolute;display:flex;flex-direction:column;justify-content:center;overflow:hidden;line-height:1}
+.w.card{background:var(--wp);border-radius:18px}
+.w .lb{opacity:.6;font-weight:600;white-space:nowrap}
+.w b{font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.w-gear,.w-speed,.w-lamp,.w-text{align-items:center;text-align:center}
+.w-value{padding:0 22px}.w-value b{margin-top:6px}
+.w-bar{padding:12px 20px;gap:10px}.w-bar .hd{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;column-gap:10px;min-width:0}.w-bar .hd .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.w-bar .tr{flex:1;background:#ffffff14;border-radius:8px;overflow:hidden;position:relative}
+.w-bar .fl{position:absolute;left:0;bottom:0;height:100%;border-radius:8px;transition:width .08s linear,height .08s linear}
+.w-tach{flex-direction:row;gap:6px;padding:8px}.w-tach i{flex:1;border-radius:6px;background:#ffffff12}
+.w-tach.arc{padding:0}
+.w-lamp{border-radius:16px;border:3px solid #ffffff22}
+.w-pedals{flex-direction:row;gap:12px;padding:14px;align-items:stretch}
+.w-pedals div{flex:1;background:#ffffff12;border-radius:8px;position:relative;overflow:hidden}
+.w-pedals div i{position:absolute;left:0;right:0;bottom:0;border-radius:8px}
+.w-delta{padding:12px 20px;gap:10px}.w-delta .hd{display:flex;justify-content:space-between;align-items:baseline}
+.w-delta .tr{flex:1;background:#ffffff14;border-radius:8px;position:relative;overflow:hidden}.w-delta .fl{position:absolute;top:0;bottom:0;border-radius:4px}.w-delta .mid{position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#ffffffaa;z-index:1}
+.w-sectors{flex-direction:row;gap:10px;padding:10px}.w-sectors .sc{flex:1;border-radius:12px;display:flex;flex-direction:column;justify-content:center;padding:0 16px;gap:6px;transition:background .2s}
+.w-tyres{padding:14px;gap:10px}.w-tyres .ty{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px}.w-tyres .ty div{border-radius:12px;display:grid;place-items:center;color:#000;transition:background .3s}
+.w-laps{padding:0 22px}.w-laps b{margin-top:6px}
+.w-clock{align-items:center}
+.w-dial{padding:0;align-items:center;justify-content:center}.w-dial svg{width:100%;height:100%;overflow:visible}.w-dial .nd{transition:transform .08s linear}
+.w-weapon{justify-content:center;gap:6px}.w-weapon .wn{line-height:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.w-weapon .wr{display:flex;align-items:center;gap:14px}.w-weapon .pips{display:flex;gap:5px;flex:1}.w-weapon .pips i{flex:1;height:8px;border-radius:3px;background:#ffffff1c;transition:background .2s}.w-weapon .am{font-weight:700;opacity:.85;white-space:nowrap}
+.w-graph{position:absolute}
+.w-tach.grad{padding:6px}.w-tach.grad .tr{flex:1;background:#ffffff12;border-radius:8px;position:relative;overflow:hidden}.w-tach.grad .fl{position:absolute;inset:0;border-radius:8px}
+.w b.gp{animation:gpop .3s cubic-bezier(.2,1.6,.4,1)}@keyframes gpop{0%{transform:scale(var(--pop,1.35))}100%{transform:scale(1)}}
+.fx-neon .w b{text-shadow:0 0 calc(18px*var(--neon,1)) currentColor,0 0 calc(40px*var(--neon,1)) currentColor}.fx-neon .w-tach i,.fx-neon .w-bar .fl{box-shadow:0 0 calc(18px*var(--neon,1)) currentColor}
+.ov{position:absolute;inset:0;pointer-events:none}
+.ov-edge{border-radius:6px}.ov-edge svg{position:absolute;left:0;top:0;overflow:visible}
+.ov-lines{background:repeating-linear-gradient(90deg,transparent 0 120px,#ffffff10 120px 122px,transparent 122px 260px),repeating-linear-gradient(90deg,transparent 0 60px,#ffffff0a 60px 61px,transparent 61px 190px);background-size:520px 100%,380px 100%;animation:lines .35s linear infinite;opacity:0}
+@keyframes lines{to{background-position:-520px 0,-380px 0}}
+.ov-scan{background:repeating-linear-gradient(0deg,#00000055 0 2px,transparent 2px 5px)}
+.ov-vig{background:radial-gradient(ellipse at center,transparent 55%,#000000b0 100%)}
+.screen.edit .w{cursor:grab}.screen.edit .w:active{cursor:grabbing}
+.screen.edit .w.sel{outline:4px solid var(--acc);outline-offset:3px}
+.screen.edit .w.hov:not(.sel),.screen.edit .w:not(.sel):hover{outline:3px solid #ffffff66;outline-offset:3px}
+.rz{position:absolute;right:-2px;bottom:-2px;width:30px;height:30px;background:#fff;border:5px solid var(--acc);border-radius:8px;cursor:nwse-resize}
+.screen.ringmode .w,.screen.devmode .w{opacity:.3;pointer-events:none}
+
+/* library */
+.lib{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lib button{flex-direction:column;gap:8px;height:84px;background:var(--raise);border:1px solid var(--line);font-size:12.5px;font-weight:600;color:var(--ink);cursor:grab}
+.lib button:hover{border-color:var(--line2);background:var(--hover)}
+.lib svg{width:44px;height:28px}
+.layers{list-style:none;margin:0;padding:0;display:grid;gap:1px}
+.layers button{width:100%;justify-content:flex-start;gap:10px;min-height:34px;font-weight:500;color:var(--ink);padding:0 10px}
+.layers button:hover{background:var(--raise)}
+.layers button[aria-current=true]{background:#ff3b3022;color:#fff}
+.layers i{width:10px;height:10px;border-radius:3px;flex:none}.layers small{margin-left:auto;color:var(--dim);font-size:12px}
+.layers .bar2{width:26px;height:6px;border-radius:3px;flex:none}
+.coach{display:flex;gap:12px;align-items:flex-start;background:var(--raise);border:1px solid var(--line);border-radius:var(--r);padding:12px;font-size:13px;color:var(--mute)}
+.coach svg{flex:none;width:34px;height:34px}
+.quick{display:grid;gap:8px}
+.quick button{justify-content:flex-start;gap:12px;height:52px;background:var(--raise);border:1px solid var(--line);padding:0 12px;text-align:left}
+.quick button{height:auto;min-height:56px;padding:8px 12px;white-space:normal}.quick button span{display:grid;gap:1px}.quick button small{color:var(--mute);font-weight:400;font-size:12px}
+.quick button:hover{background:var(--hover)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:8px;counter-reset:s}
+.steps li{display:flex;gap:12px;background:var(--raise);border:1px solid var(--line);border-radius:var(--r);padding:12px;counter-increment:s}
+.steps li::before{content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--hover);display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
+.steps b{display:block;margin-bottom:2px}.steps span{color:var(--mute);font-size:13px}
+
+/* inspector controls */
+.f{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;gap:8px;margin-bottom:8px}
+.f>span{color:var(--mute);font-size:12.5px}
+.f.col{grid-template-columns:1fr;gap:6px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.g4 input{padding:6px 2px;text-align:center}.g4 label{display:grid;gap:2px;font-size:11px;color:var(--dim);text-align:center}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.segc{display:flex;background:var(--bg);border:1px solid var(--line2);border-radius:9px;padding:2px;gap:2px}
+.segc button{flex:1;min-height:28px;font-size:12.5px;font-weight:600;color:var(--mute);padding:0 6px;border-radius:7px}
+.segc button[aria-pressed=true]{background:var(--hover);color:var(--ink);box-shadow:0 1px 0 #ffffff14 inset}
+.sws{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sws{gap:5px}.sws button,.sws input[type=color]{width:22px;height:22px;min-height:22px;border-radius:50%;padding:0;border:2px solid #ffffff22}
+.sws button[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px #fff}
+input[type=color]{appearance:none;-webkit-appearance:none;cursor:pointer;overflow:hidden}
+input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:0;border-radius:50%}input[type=color]::-moz-color-swatch{border:0;border-radius:50%}
+.sws .cust{position:relative}
+.grad{display:flex;gap:6px;align-items:center}
+.grad .strip{height:10px;border-radius:5px;flex:1}
+.grad input[type=color]{width:28px;height:28px;min-height:28px;border-radius:50%;padding:0;border:2px solid #ffffff22}
+.tog{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:34px;width:100%;padding:0;font-weight:500;color:var(--ink)}
+.tog i{width:34px;height:20px;border-radius:99px;background:var(--line2);position:relative;flex:none;transition:background .15s}
+.tog i::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.tog[aria-pressed=true] i{background:var(--acc)}.tog[aria-pressed=true] i::after{transform:translateX(14px)}
+.pick{justify-content:space-between;width:100%;background:var(--bg);border:1px solid var(--line2);min-height:38px;padding:0 10px;font-weight:600}
+.pick:hover{border-color:#3a4250}.pick small{color:var(--mute);font-weight:500;font-size:12px}
+.pick .lv{color:var(--go)}.pick .nd{color:var(--amb)}
+.types{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.types button{flex-direction:column;gap:4px;height:74px;background:var(--raise);border:1px solid var(--line);font-size:12.5px}
+.types button small{color:var(--mute);font-weight:400;font-size:11px}
+.types button[aria-pressed=true]{border-color:var(--acc);background:#ff3b3014}
+.types svg{width:34px;height:14px}
+.step{display:flex;gap:6px;align-items:center}.step input{text-align:center}
+.empty{color:var(--mute);text-align:center;padding:26px 10px;font-size:13px}
+.empty svg{width:44px;height:44px;opacity:.5;display:block;margin:0 auto 10px}
+.lvtag{font-size:12px;color:var(--go)}
+
+/* popovers, dialogs, toast */
+.pop{position:fixed;z-index:50;background:var(--raise);border:1px solid var(--line2);border-radius:12px;box-shadow:0 20px 50px #000b;width:300px;max-height:min(460px,70vh);display:flex;flex-direction:column;overflow:hidden}
+.pop .q{padding:8px;border-bottom:1px solid var(--line)}
+.pop .q div{position:relative}.pop .q svg{position:absolute;left:9px;top:8px;width:16px;color:var(--mute)}.pop .q input{padding-left:32px}
+.pop .ls{overflow-y:auto;padding:4px}
+.pop h4{margin:8px 8px 4px;font-size:11px;color:var(--dim);font-weight:600}
+.pop .ls button{width:100%;justify-content:space-between;font-weight:500;min-height:32px;padding:0 8px}
+.pop .ls button:hover,.pop .ls button.kb{background:var(--hover)}
+.pop .ls button[aria-current=true]{color:var(--acc2)}
+.pop .ls small{color:var(--mute);font-size:12px}.pop .ls small.lv{color:var(--go)}
+.pop .ft{border-top:1px solid var(--line);padding:8px;display:flex;gap:6px}
+.pmenu .ls button{justify-content:flex-start;gap:10px;min-height:40px}
+.pmenu .ls button i{width:10px;height:10px;border-radius:3px}.pmenu .ls small{margin-left:auto}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line2);border-radius:16px;width:min(880px,94vw);padding:0;box-shadow:0 30px 80px #000}
+dialog::backdrop{background:#000b;backdrop-filter:blur(3px)}
+.dh{display:flex;align-items:center;padding:16px 18px;border-bottom:1px solid var(--line)}.dh h2{font-size:17px;flex:1}
+.db{padding:18px;max-height:70vh;overflow-y:auto}
+.tpl{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.tpl button{flex-direction:column;align-items:stretch;gap:8px;padding:10px;background:var(--raise);border:1px solid var(--line);border-radius:12px;text-align:left;white-space:normal}
+.tpl button:hover{border-color:var(--acc)}
+.tpl .th{position:relative;height:66px;border-radius:7px;overflow:hidden;background:#000}
+.tpl .th>div{position:absolute;left:0;top:0;width:1920px;height:480px;transform-origin:0 0}
+.tpl b{font-size:14px}.tpl small{color:var(--mute);font-weight:400;font-size:12px;line-height:1.4}
+textarea{font:12px/1.45 ui-monospace,Consolas,monospace;min-height:260px;resize:vertical}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:13.5px}.keys kbd{font:600 12px var(--f);background:var(--raise);border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;padding:2px 7px;white-space:nowrap}
+.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);opacity:0;background:var(--ink);color:#0b0d10;font-weight:600;padding:9px 16px;border-radius:10px;z-index:60;transition:.2s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* responsive */
+@media(max-width:1280px){.app{grid-template-columns:60px 216px minmax(0,1fr) 284px}}
+@media(max-width:1020px){
+ html,body{overflow:auto}.app{height:auto;grid-template-columns:minmax(0,1fr);grid-template-areas:"rail" "canvas" "insp" "side"}
+ .rail{grid-area:rail;flex-direction:row;border:0;border-bottom:1px solid var(--line);padding:6px}.rail button{flex:1;height:46px}
+ .rail button[aria-pressed=true]{box-shadow:inset 0 -3px 0 var(--acc)}
+ .canvas{grid-area:canvas;flex-direction:column;gap:12px;padding:16px 10px}.transport{position:static;transform:none;flex-wrap:wrap;justify-content:center}.bench{position:static;width:100%;max-height:none}.insp{grid-area:insp;border:0}.side{grid-area:side;border:0;border-top:1px solid var(--line)}
+ .pill,.brand span,.sep{display:none}.transport span{min-width:0}
+}
+@media(max-width:560px){#simtxt{display:none}.bar{gap:6px}.bar #io,.bar #help{display:none}.chip{display:none}.transport input{width:34vw}}
+
+/* kiosk */
+body.kiosk{background:#000;cursor:none}
+body.kiosk>:not(#kiosk){display:none!important}
+#kiosk{display:none}body.kiosk #kiosk{display:block;position:fixed;inset:0}
+#kiosk .screen{left:0;top:0;transform-origin:0 0;border-radius:0}
+#ktest{z-index:10;pointer-events:none}#ktest:empty{display:none}
+.tp-bars{display:flex;height:100%}.tp-bars i{flex:1}
+.tp-grid{position:absolute;inset:0;background:#000 linear-gradient(#ffffff40 2px,transparent 2px) 0 0/80px 80px,linear-gradient(90deg,#ffffff40 2px,transparent 2px) 0 0/80px 80px;outline:6px solid #ff3b30;outline-offset:-6px;color:#fff;font:700 40px Saira,sans-serif}
+.tp-grid span{position:absolute;background:#000;padding:4px 12px}
+.tp-id{position:absolute;inset:0;display:grid;place-items:center;background:radial-gradient(circle,#1b2028,#000);color:#fff;font:800 90px "Saira Condensed",sans-serif;text-align:center;line-height:1}
+.tp-id small{display:block;font:600 30px Saira,sans-serif;color:#30d158;margin-top:14px}
+.idle{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:40px;color:#fff}
+.ktoast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000c;color:#fff;font:800 70px "Saira Condensed",sans-serif;padding:20px 50px;border-radius:24px;border:3px solid #ffffff33;z-index:20;pointer-events:none;transition:opacity .3s}
+.idle b{font:800 200px/1 "Saira Condensed",sans-serif;font-variant-numeric:tabular-nums}.idle span{font:600 34px Saira,sans-serif;opacity:.5}
+@media(prefers-reduced-motion:reduce){.ov-lines,.w b.gp{animation:none}.w-bar .fl,.tog i,.tog i::after,.toast{transition:none}.pill[data-s=game] b{animation:none}}
+</style></head><body>
+
+<header class="bar">
+ <div class="brand"><i></i><span>Cluster Studio</span></div><div class="sep"></div>
+ <button class="prof" id="profBtn" aria-haspopup="true"></button>
+ <div class="grow"></div>
+ <button class="pri" id="updBtn" hidden style="background:#30d158;border-color:#30d158;color:#04210d"></button><div class="pill" id="status" data-s="off"><b></b><span>Planning mode</span></div>
+ <button class="icon" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button><button class="icon" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"></button>
+ <button class="icon" id="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"></button>
+ <button class="icon" id="io" title="Import / export" aria-label="Import or export"></button>
+ <button class="pri" id="save">Save</button>
+</header>
+
+<div class="app">
+ <nav class="rail" aria-label="Mode"><button data-mode="screen"></button><button data-mode="ring"></button><button data-mode="effects"></button><button data-mode="device"></button></nav>
+ <aside class="side" id="side"></aside>
+ <main class="canvas" id="canvas">
+  <div class="chip" id="hint"></div><nav class="pages" id="pages" aria-label="Pages"></nav>
+  <div class="device" id="device"><div class="scaler" id="scaler"><svg id="ringsvg" viewBox="0 0 2060 620"></svg><div class="screen" id="screen"></div><div class="guides" id="guides" style="left:70px;top:70px;width:1920px;height:480px"></div></div></div>
+  <div class="ftool" id="ftool"></div>
+  <div class="bench" id="bench" hidden></div>
+  <div class="transport"><div class="segc src" role="group" aria-label="Data source"><button data-src="demo">Demo</button><button data-src="test">Test bench</button></div><span id="demoCtl"><button class="icon" id="play" aria-label="Play or pause the demo lap"></button><input type="range" id="scrub" min="0" max="240" value="0" aria-label="Scrub the demo lap"></span><span id="simtxt">Demo lap</span></div>
+ </main>
+ <aside class="insp" id="insp"></aside>
+</div>
+
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<div id="kiosk"><div class="screen" id="kscreen"></div><div class="screen" id="ktest"></div></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P='DataCorePlugin.GameData.';
+const KIOSK=location.pathname=='/dash';
+const LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const clamp=v=>Math.max(0,Math.min(1,isNaN(v)?0:v));
+const hex=c=>'#'+c.map(v=>Math.max(0,Math.min(255,v|0)).toString(16).padStart(2,'0')).join('');
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const mix=(cs,t)=>{if(cs.length==1)return cs[0];const x=clamp(t)*(cs.length-1),i=Math.min(cs.length-2,x|0),k=x-i;return cs[i].map((v,j)=>v+(cs[i+1][j]-v)*k)};
+const FONTS={'Saira Condensed':'"Saira Condensed",sans-serif',Orbitron:'Orbitron,sans-serif',Rajdhani:'Rajdhani,sans-serif','Chakra Petch':'"Chakra Petch",sans-serif','Share Tech Mono':'"Share Tech Mono",monospace',VT323:'VT323,monospace',Michroma:'Michroma,sans-serif',Audiowide:'Audiowide,sans-serif','Black Ops One':'"Black Ops One",sans-serif','Special Elite':'"Special Elite",monospace'};
+let selW=null;
+
+/* ---------- data catalogue (SimHub properties, friendly names) ---------- */
+const DATA=[
+ ['Engine & pedals',[['Gear','Gear'],['Rpms','RPM'],['MaxRpm','Max RPM'],['SpeedKmh','Speed (km/h)'],['SpeedMph','Speed (mph)'],['Throttle','Throttle'],['Brake','Brake'],['Clutch','Clutch'],['Handbrake','Handbrake'],['TurboPercent','Boost %'],['Turbo','Boost (bar)']]],
+ ['Lap timing',[['CurrentLapTime','Current lap'],['LastLapTime','Last lap'],['BestLapTime','Best lap'],['AllTimeBest','All-time best'],['@PersistantTrackerPlugin.SessionBestLiveDeltaSeconds','Delta to session best'],['@PersistantTrackerPlugin.AllTimeBestLiveDeltaSeconds','Delta to all-time best'],['@PersistantTrackerPlugin.EstimatedLapTime','Predicted lap']]],
+ ['Sectors',[['CurrentSectorIndex','Current sector'],['Sector1LastLapTime','Sector 1 (last)'],['Sector2LastLapTime','Sector 2 (last)'],['Sector3LastLapTime','Sector 3 (last)'],['Sector1BestLapTime','Sector 1 (best)'],['Sector2BestLapTime','Sector 2 (best)'],['Sector3BestLapTime','Sector 3 (best)']]],
+ ['Race',[['Position','Position'],['OpponentsCount','Cars in session'],['CurrentLap','Lap'],['TotalLaps','Total laps'],['RemainingLaps','Laps remaining'],['SessionTimeLeft','Session time left'],['IsInPitLane','In pit lane']]],
+ ['Spotter',[['SpotterCarLeft','Car on the left'],['SpotterCarRight','Car on the right']]],
+ ['Fuel & car',[['FuelPercent','Fuel %'],['Fuel','Fuel (L)'],['MaxFuel','Tank size'],['EstimatedFuelRemaingLaps','Fuel laps left'],['CarDamagesMax','Damage (worst)'],['CarDamagesAvg','Damage (average)'],['WaterTemperature','Water temp'],['OilTemperature','Oil temp'],['OilPressure','Oil pressure'],['BrakeBias','Brake bias'],['TCLevel','TC level'],['ABSLevel','ABS level']]],
+ ['Tyres',[['TyreTemperatureFrontLeft','Tyre temp FL'],['TyreTemperatureFrontRight','Tyre temp FR'],['TyreTemperatureRearLeft','Tyre temp RL'],['TyreTemperatureRearRight','Tyre temp RR'],['TyrePressureFrontLeft','Pressure FL'],['TyrePressureFrontRight','Pressure FR'],['TyrePressureRearLeft','Pressure RL'],['TyrePressureRearRight','Pressure RR'],['TyreWearFrontLeft','Wear FL'],['TyreWearFrontRight','Wear FR'],['TyreWearRearLeft','Wear RL'],['TyreWearRearRight','Wear RR']]],
+ ['Assists & flags',[['TCActive','TC active'],['ABSActive','ABS active'],['PitLimiterOn','Pit limiter'],['Flag_Green','Green flag'],['Flag_Yellow','Yellow flag'],['Flag_Blue','Blue flag'],['Flag_White','White flag'],['Flag_Checkered','Chequered flag']]],
+ ['Your game (UDP)',[['@custom:health','Health'],['@custom:armor','Armor'],['@custom:special','Special charge'],['@custom:weapon','Weapon (name)'],['@custom:weapon_slot','Weapon slot'],['@custom:ammo','Ammo'],['@custom:ammo_max','Ammo (max)'],['@custom:kills','Kills'],['@custom:hit','Hit']]]
+].map(([g,l])=>[g,l.map(([k,n])=>[k[0]=='@'?k.slice(1):P+k,n])]);
+const friendly=p=>{for(const[,l]of DATA)for(const[k,n]of l)if(k==p)return n;return p?String(p).replace(P,''):'None'};
+const CONV={none:[x=>x,''],kmh_mph:[x=>x*.621371,'mph'],c_f:[x=>x*9/5+32,'°F'],l_gal:[x=>x*.264172,'gal'],bar_psi:[x=>x*14.5038,'psi'],kpa_psi:[x=>x*.145038,'psi']};
+const CONV_OPTS=[['none','None'],['kmh_mph','km/h → mph'],['c_f','°C → °F'],['l_gal','L → gal'],['bar_psi','bar → psi'],['kpa_psi','kPa → psi']];
+
+/* ---------- gauge types ---------- */
+const WT={
+ gear:{n:'Gear',def:{w:260,h:330,prop:P+'Gear'},f:['prop','color','card']},
+ speed:{n:'Speed',def:{w:300,h:260,prop:P+'SpeedKmh',label:'',unit:'auto'},f:['prop','unit','label','color','card']},
+ tach:{n:'Shift lights',def:{w:1840,h:70,segments:24,start:60,style:'bar',colors:['#30d158','#ffb21e','#ff3b30']},f:['style','segments','start','colors','card']},
+ value:{n:'Readout',def:{w:320,h:130,prop:P+'Position',label:'Position',fmt:'number',dec:0,unit:'',conv:'none'},f:['prop','label','fmt','dec','conv','unit','color','card']},
+ bar:{n:'Meter',def:{w:560,h:90,prop:P+'FuelPercent',label:'Fuel',min:0,max:100,invert:false,orient:'h',cmode:'value',colors:['#ff3b30','#ffb21e','#30d158']},f:['prop','label','min','max','invert','orient','cmode','colors','card']},
+ delta:{n:'Delta bar',def:{w:600,h:90,prop:'PersistantTrackerPlugin.SessionBestLiveDeltaSeconds',label:'Δ best',max:1},f:['prop','label','max','card']},
+ sectors:{n:'Sectors',def:{w:600,h:110},f:['card']},
+ tyres:{n:'Tyres',def:{w:260,h:220,mode:'temp',conv:'none'},f:['mode','conv','card']},
+ laps:{n:'Lap / position',def:{w:320,h:130,mode:'laps',label:'Lap'},f:['mode','label','color','card']},
+ lamp:{n:'Warning lamp',def:{w:150,h:120,prop:P+'TCActive',label:'TC',thr:0.5,color:'#ffd60a',flash:true},f:['prop','label','thr','color','flash']},
+ pedals:{n:'Pedals',def:{w:160,h:320,card:true},f:['card']},
+ graph:{n:'Trace',def:{w:560,h:140,prop:P+'SpeedKmh',label:'Speed',min:0,max:320,color:'#0a84ff'},f:['prop','label','min','max','color','card']},
+ dial:{n:'Analog dial',def:{w:400,h:400,prop:P+'Rpms',label:'RPM ×1000',min:0,max:8000,red:6500,ticks:8,div:1000,face:'dark',auto:true,digital:false,color:'#ff3b30'},f:['prop','label','min','max','red','redLow','ticks','div','face','auto','digital','color']},
+ weapon:{n:'Weapon',def:{w:560,h:200,prop:'custom:weapon',label:'Weapon',names:'Machine gun, Missiles, Napalm, Mines, Ricochet',color:'#a6ff00'},f:['label','names','color','card']},
+ clock:{n:'Clock',def:{w:300,h:110,h24:true},f:['h24','color','card']},
+ text:{n:'Label',def:{w:320,h:70,text:'Label'},f:['text','color']}
+};
+const ICON={gear:'<text x="22" y="24" text-anchor="middle" font-size="26" font-weight="800" fill="currentColor">4</text>',speed:'<text x="22" y="20" text-anchor="middle" font-size="17" font-weight="800" fill="currentColor">212</text><rect x="12" y="23" width="20" height="3" rx="1" fill="currentColor" opacity=".5"/>',
+ tach:[0,1,2,3,4,5,6,7].map(i=>`<rect x="${2+i*5.2}" y="10" width="4" height="9" rx="1" fill="${i<4?'#30d158':i<6?'#ffb21e':'#ff3b30'}"/>`).join(''),
+ value:'<text x="4" y="10" font-size="8" fill="currentColor" opacity=".6">LAP</text><text x="4" y="25" font-size="14" font-weight="800" fill="currentColor">1:41.9</text>',
+ bar:'<rect x="3" y="11" width="38" height="8" rx="3" fill="currentColor" opacity=".2"/><rect x="3" y="11" width="24" height="8" rx="3" fill="#30d158"/>',
+ delta:'<rect x="3" y="11" width="38" height="8" rx="3" fill="currentColor" opacity=".2"/><rect x="22" y="11" width="10" height="8" fill="#30d158"/><rect x="21.5" y="8" width="1" height="14" fill="currentColor"/>',
+ sectors:'<rect x="2" y="8" width="12" height="12" rx="2" fill="#bf5af2"/><rect x="16" y="8" width="12" height="12" rx="2" fill="#30d158"/><rect x="30" y="8" width="12" height="12" rx="2" fill="currentColor" opacity=".3"/>',
+ tyres:'<rect x="12" y="3" width="8" height="10" rx="2" fill="#30d158"/><rect x="24" y="3" width="8" height="10" rx="2" fill="#ffb21e"/><rect x="12" y="15" width="8" height="10" rx="2" fill="#30d158"/><rect x="24" y="15" width="8" height="10" rx="2" fill="#0a84ff"/>',
+ laps:'<text x="22" y="19" text-anchor="middle" font-size="12" font-weight="800" fill="currentColor">4/20</text>',
+ lamp:'<rect x="10" y="4" width="24" height="20" rx="5" fill="#ffd60a"/><text x="22" y="18" text-anchor="middle" font-size="9" font-weight="800" fill="#000">TC</text>',
+ pedals:'<rect x="9" y="4" width="7" height="22" rx="2" fill="currentColor" opacity=".2"/><rect x="9" y="12" width="7" height="14" rx="2" fill="#30d158"/><rect x="19" y="4" width="7" height="22" rx="2" fill="currentColor" opacity=".2"/><rect x="19" y="20" width="7" height="6" rx="2" fill="#ff3b30"/><rect x="29" y="4" width="7" height="22" rx="2" fill="currentColor" opacity=".2"/>',
+ graph:'<polyline points="3,20 9,14 15,17 21,8 27,12 33,6 41,10" fill="none" stroke="#0a84ff" stroke-width="2.2"/>',
+ dial:'<circle cx="22" cy="15" r="11" fill="none" stroke="currentColor" stroke-width="2"/><path d="M22 15l6-6" stroke="#ff3b30" stroke-width="2.2" stroke-linecap="round"/><circle cx="22" cy="15" r="2" fill="currentColor"/>',
+ weapon:'<path d="M5 17h22l6-4v-2H5z" fill="currentColor" opacity=".85"/><rect x="7" y="19" width="4" height="5" rx="1" fill="currentColor"/><circle cx="37" cy="12" r="2.5" fill="#a6ff00"/>',
+ clock:'<circle cx="22" cy="14" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M22 8v6l4 3" stroke="currentColor" stroke-width="2" fill="none"/>',
+ text:'<text x="22" y="20" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Aa</text>'};
+const FXDEF={edge:false,brake:false,hit:false,pop:true,neon:false,scan:false,vig:false,lines:false,boot:true,bg:'solid'};
+// per-effect settings
+const FXODEF={edge:{style:'glow',color:'accent',custom:'#00b4ff',colors:['#30d158','#ffb21e','#ff3b30'],start:82,size:60,segments:32,flash:true},
+ brake:{color:'#ff1e1e',start:25,where:'bottom',size:50},hit:{color:'#ff0000',ms:450,dmg:1.5,where:'vignette'},pop:{amt:35},neon:{amt:60},
+ lines:{start:90,amt:80,speed:50},scan:{amt:35},vig:{amt:70},boot:{ms:1400}};
+const SIDES=['top','right','bottom','left'];
+let eid=1;
+const EL=o=>Object.assign({id:'e'+Date.now().toString(36)+(eid++),name:'Edge light',on:true,sides:['top','right','bottom','left'],src:'rpm',prop:'',kind:'level',min:0,max:100,invert:false,thr:.5,hold:300,style:'glow',dir:'ends',segments:24,size:60,color:'accent',custom:'#00b4ff',colors:['#30d158','#ffb21e','#ff3b30'],flash:true,start:82,ring:false},o);
+const EDGE_PRESETS=[
+ ['shift','Shift lights (top)','Segments fill in from both ends as revs climb',{name:'Shift',sides:['top'],style:'segments',dir:'ends',color:'gradient',start:70,size:50}],
+ ['rev','Rev glow (all sides)','Whole edge glows near the shift point',{name:'Rev glow',style:'glow'}],
+ ['left','Car on the left','Left edge lights when a car is alongside',{name:'Car left',sides:['left'],src:'prop',prop:P+'SpotterCarLeft',kind:'trigger',hold:250,color:'custom',custom:'#ffb21e',flash:false,size:80}],
+ ['right','Car on the right','Right edge lights when a car is alongside',{name:'Car right',sides:['right'],src:'prop',prop:P+'SpotterCarRight',kind:'trigger',hold:250,color:'custom',custom:'#ffb21e',flash:false,size:80}],
+ ['brake','Brake (bottom)','Bottom edge glows red under braking',{name:'Brake',sides:['bottom'],src:'prop',prop:P+'Brake',min:20,max:95,color:'custom',custom:'#ff1e1e',flash:false,size:50}],
+ ['throttle','Throttle (bottom)','Bottom edge fills from the centre with throttle',{name:'Throttle',sides:['bottom'],src:'prop',prop:P+'Throttle',style:'fill',dir:'center',color:'custom',custom:'#30d158',flash:false,size:40}],
+ ['hit','Hit flash (all sides)','Flashes when your game sends a hit',{name:'Hit',src:'prop',prop:'custom:hit',kind:'trigger',hold:450,color:'custom',custom:'#ff0000',flash:false,size:80}],
+ ['damage','Damage taken (all sides)','Flashes when damage jumps',{name:'Damage',src:'prop',prop:P+'CarDamagesMax',kind:'jump',thr:1.5,hold:450,color:'custom',custom:'#ff0000',flash:false,size:80}],
+ ['yellow','Yellow flag','Blinks yellow under a yellow flag',{name:'Yellow flag',src:'prop',prop:P+'Flag_Yellow',kind:'trigger',color:'custom',custom:'#ffd60a',flash:true,size:60}],
+ ['blue','Blue flag','Blinks blue when you are being lapped',{name:'Blue flag',src:'prop',prop:P+'Flag_Blue',kind:'trigger',color:'custom',custom:'#0a84ff',flash:true,size:60}],
+ ['pit','Pit limiter (top)','Top edge blinks blue with the limiter on',{name:'Pit limiter',sides:['top'],src:'prop',prop:P+'PitLimiterOn',kind:'trigger',style:'fill',dir:'start',color:'custom',custom:'#0a84ff',flash:true,size:40}],
+ ['custom','Custom data','Any value, on any sides',{name:'Custom',src:'prop',prop:'',color:'custom',custom:'#bf5af2',flash:false}]];
+const edgePreset=k=>EL(JSON.parse(JSON.stringify(EDGE_PRESETS.find(x=>x[0]==k)[3])));
+// older configs used single edge/brake/hit effects: turn them into edge lights
+function edgesOf(D){if(Array.isArray(D.edges))return D.edges;const fo=fxoNorm(D.fxo),fx=D.fx||{},out=[];
+ if(fx.edge){const e=fo.edge;out.push(EL({name:'Rev glow',style:e.style,color:e.color,custom:e.custom,colors:e.colors,start:e.start,size:e.size,segments:e.segments,flash:e.flash}))}
+ if(fx.brake){const b=fo.brake;out.push(EL({name:'Brake',sides:b.where=='edges'?SIDES.slice():['bottom'],src:'prop',prop:P+'Brake',min:b.start,max:95,color:'custom',custom:b.color,flash:false,size:b.size}))}
+ if(fx.hit){const h=fo.hit;out.push(EL({name:'Hit',src:'prop',prop:'custom:hit',kind:'trigger',hold:h.ms,color:'custom',custom:h.color,flash:false,size:80}),EL({name:'Damage',src:'prop',prop:P+'CarDamagesMax',kind:'jump',thr:h.dmg,hold:h.ms,color:'custom',custom:h.color,flash:false,size:80}))}
+ return out}
+function ensureEdges(D){if(!Array.isArray(D.edges))D.edges=edgesOf(D);D.edges=D.edges.map(e=>EL(e));if(D.fx){delete D.fx.edge;delete D.fx.brake;delete D.fx.hit}}
+// LED ring mirroring: edge lights with "ring" on become auto ring zones (logical LEDs: top 0-23 L→R, right 24-29 T→B, bottom 30-53 R→L, left 54-59 B→T)
+const RSIDE={top:{lo:0,d:1,n:24},bottom:{lo:53,d:-1,n:24},left:{lo:54,d:1,n:6},right:{lo:29,d:-1,n:6}};
+function edgeZones(p){const D=p.Dash,out=[];if(!D)return out;
+ for(const L of edgesOf(D)){if(!L.on||!L.ring||L.kind=='jump')continue;
+  const col=L.color=='gradient'?L.colors.map(rgb):[rgb(L.color=='custom'?L.custom:D.accent)];
+  for(const sd of L.sides){const S=RSIDE[sd],halves=L.dir=='start'?[[0,1,'lo']]:L.dir=='ends'?[[0,.5,'lo'],[.5,1,'hi']]:[[0,.5,'hi'],[.5,1,'lo']];
+   for(const[p0,p1,from]of halves){const j0=Math.round(S.n*p0),j1=Math.round(S.n*p1),cnt=j1-j0;if(cnt<1)continue;
+    const a=S.lo+j0*S.d,b=S.lo+(j1-1)*S.d,start=Math.min(a,b),loMost=a;const rev=from=='lo'?loMost!=start:loMost==start;
+    const hn=halves.length<2?'':(S.n==6?(p0==0?' (lower)':' (upper)'):(p0==0?' (left)':' (right)'));const z={Name:'↳ '+L.name+' · '+sd+hn,Auto:L.id,Start:start,Length:cnt,Reverse:rev,Colors:col.map(c=>c.slice()),ColorMode:'position',Background:[0,0,0],Min:L.min,Max:L.max,Invert:!!L.invert,Threshold:L.thr,Flash:!!L.flash,BarStartPercent:L.start,Property:L.prop||''};
+    z.Type=L.src=='rpm'?'rpm':L.kind=='trigger'?'flag':'bar';out.push(z)}}}
+ return out}
+const fxoNorm=o=>{const r={};for(const k in FXODEF)r[k]=Object.assign({},FXODEF[k],(o||{})[k]||{});return r};
+
+/* ---------- builders ---------- */
+let wid=1;
+const Wg=(type,x,y,w,h,o)=>Object.assign({id:'w'+Date.now().toString(36)+(wid++)},JSON.parse(JSON.stringify(WT[type].def)),{type,x,y,w,h},o||{});
+const G=[0,255,0],Y=[255,170,0],R=[255,0,0],OFF=[0,0,0];
+const Z=o=>Object.assign({Name:'Zone',Type:'bar',Start:0,Length:6,Reverse:false,Property:'',Min:0,Max:100,Invert:false,ColorMode:'position',Colors:[G,Y,R],Background:OFF,Threshold:0.5,Flash:false,BarStartPercent:60},o);
+const rpmZ=o=>Z(Object.assign({Name:'Shift lights',Type:'rpm',Start:0,Length:24},o));
+const pedalsZ=()=>[Z({Name:'Throttle',Start:30,Length:12,Reverse:true,Property:P+'Throttle',Colors:[[0,200,80]]}),Z({Name:'Brake',Start:42,Length:12,Property:P+'Brake',Colors:[[255,30,30]]})];
+const theme=(accent,font,o)=>Object.assign({bg:'#05070a',panel:'#11161d',text:'#f4f6f8',accent,font:font||'Saira Condensed',units:'kmh',fx:Object.assign({},FXDEF)},o||{});
+const pg=(name,widgets)=>({name,widgets});
+const lapBlock=(x,card=true)=>[Wg('value',x,120,500,140,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card}),Wg('value',x,280,240,90,{label:'Last',prop:P+'LastLapTime',fmt:'time'}),Wg('value',x+260,280,240,90,{label:'Best',prop:P+'BestLapTime',fmt:'time'}),Wg('delta',x,380,500,80,{label:'Δ best'})];
+const carPage=(acc)=>pg('Car',[Wg('tyres',40,30,330,420,{card:true}),Wg('tyres',390,30,330,200,{mode:'pres',card:true}),Wg('tyres',390,250,330,200,{mode:'wear',card:true}),
+ Wg('value',740,30,360,130,{label:'Water',prop:P+'WaterTemperature',unit:'°C',card:true}),Wg('value',740,180,360,130,{label:'Oil',prop:P+'OilTemperature',unit:'°C',card:true}),Wg('value',740,330,360,120,{label:'Brake bias',prop:P+'BrakeBias',dec:1,unit:'%',card:true}),
+ Wg('bar',1120,30,760,110,{card:true}),Wg('value',1120,160,370,140,{label:'Fuel laps',prop:P+'EstimatedFuelRemaingLaps',dec:1,card:true}),Wg('value',1510,160,370,140,{label:'Fuel',prop:P+'Fuel',dec:1,unit:'L',card:true}),Wg('graph',1120,320,760,130,{color:acc,card:true})]);
+const timingPage=(acc)=>pg('Timing',[Wg('sectors',40,30,1100,140,{card:true}),Wg('value',40,190,540,130,{label:'Last',prop:P+'LastLapTime',fmt:'time',card:true}),Wg('value',600,190,540,130,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true}),
+ Wg('delta',40,340,1100,110,{card:true}),Wg('laps',1160,30,720,200,{mode:'pos',label:'Position',card:true}),Wg('laps',1160,250,720,200,{label:'Lap',card:true})]);
+
+/* ---------- templates (screen + ring), grouped by game ---------- */
+const GAMES=[{k:'ac',n:'Assetto Corsa',g:'AssettoCorsa|AssettoCorsaCompetizione'},{k:'fm',n:'Forza Motorsport',g:'ForzaMotorsport|FM8|FM2023|FM7'},{k:'fh6',n:'Forza Horizon 6',g:'ForzaHorizon6|FH6|ForzaHorizon5|FH5|FH4'},{k:'wf2',n:'Wreckfest 2',g:'Wreckfest2|Wreckfest'},{k:'combat',n:'Combat (BeamNG)',g:'BeamNG|BeamNgDrive'},{k:'any',n:'Universal',g:'Default'}];
+function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game,key,title,blurb,p:Object.assign({Game:GAMES.find(g=>g.k==game).g,ShiftFlash:'zone',ShiftColor:[0,80,255]},p)});
+ /* Assetto Corsa: race-focused */
+ add('ac','ac-gt3','GT3 Race','Full-width shift lights, lap timing left, big gear, fuel and TC/ABS lamps right. A Car page with tyres and temps.',
+  {Zones:[rpmZ(),...pedalsZ(),Z({Name:'TC',Type:'flag',Start:54,Length:6,Property:P+'TCActive',Colors:[[255,214,10]],Flash:true}),Z({Name:'ABS',Type:'flag',Start:24,Length:6,Property:P+'ABSActive',Colors:[[255,120,0]],Flash:true}),Z({Name:'Pit limiter',Type:'flag',Start:30,Length:24,Property:P+'PitLimiterOn',Colors:[[0,120,255]],Flash:true})],
+   Dash:theme('#ff3b30','Saira Condensed',{fx:Object.assign({},FXDEF,{edge:true}),pages:[pg('Race',[Wg('tach',40,20,1840,70),...lapBlock(40),Wg('speed',580,140,270,300,{card:true}),Wg('gear',870,110,280,350),Wg('pedals',1170,120,130,340),
+    Wg('bar',1320,120,560,90,{card:true}),Wg('laps',1320,230,260,140,{mode:'pos',label:'Pos',card:true}),Wg('lamp',1600,230,130,140),Wg('lamp',1750,230,130,140,{label:'ABS',prop:P+'ABSActive',color:'#ff7a00'}),
+    Wg('lamp',1320,390,560,70,{label:'Pit limiter',prop:P+'PitLimiterOn',color:'#1e78ff'})]),timingPage('#ff3b30'),carPage('#ff3b30')]})});
+ add('ac','ac-formula','Formula','Single-seater style: shift lights that close in from both ends, a giant gear, delta bar, sectors and tyre temps.',
+  {ShiftFlash:'all',ShiftColor:[0,90,255],Zones:[rpmZ({Colors:[[0,255,80],[255,0,0],[130,0,255]]}),Z({Name:'DRS / pit',Type:'flag',Start:30,Length:24,Property:P+'PitLimiterOn',Colors:[[0,90,255]],Flash:true})],
+   Dash:theme('#00d2be','Saira Condensed',{bg:'#000000',panel:'#0c1416',fx:Object.assign({},FXDEF,{edge:true,pop:true}),pages:[pg('Race',[Wg('tach',40,20,1840,60,{style:'center',segments:30,colors:['#30d158','#ff3b30','#5e5ce6']}),
+    Wg('gear',810,90,300,360,{color:'#ffffff'}),Wg('speed',560,110,240,170,{card:true}),Wg('laps',560,300,240,150,{mode:'pos',label:'Pos',card:true}),
+    Wg('delta',40,100,500,100,{card:true}),Wg('sectors',40,220,500,110,{card:true}),Wg('value',40,350,500,100,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),
+    Wg('tyres',1130,100,240,350,{card:true}),Wg('value',1390,100,490,110,{label:'Brake bias',prop:P+'BrakeBias',dec:1,unit:'%',card:true}),Wg('bar',1390,230,490,100,{label:'Fuel',card:true}),Wg('value',1390,350,490,100,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true})]),carPage('#00d2be')]})});
+ add('ac','ac-endurance','Endurance','Built for long stints: fuel laps, session time left, position, lap and delta, with tyres on a second page.',
+  {Zones:[rpmZ({Colors:[[0,220,120],[255,190,0],[255,60,0]]}),Z({Name:'Fuel',Start:54,Length:6,Property:P+'FuelPercent',ColorMode:'value',Colors:[R,Y,G]}),Z({Name:'Yellow flag',Type:'flag',Start:24,Length:6,Property:P+'Flag_Yellow',Colors:[[255,214,10]],Flash:true})],
+   Dash:theme('#ffb21e','Rajdhani',{bg:'#060708',panel:'#14130f',pages:[pg('Stint',[Wg('tach',40,20,1840,56,{style:'gradient',colors:['#30d158','#ffb21e','#ff3b30']}),
+    Wg('value',40,100,520,170,{label:'Fuel laps left',prop:P+'EstimatedFuelRemaingLaps',dec:1,color:'#ffb21e',card:true}),Wg('value',40,290,520,170,{label:'Session left',prop:P+'SessionTimeLeft',fmt:'time',card:true}),
+    Wg('gear',590,90,260,370),Wg('speed',860,110,280,250),Wg('laps',860,370,280,90,{label:'Lap'}),
+    Wg('laps',1170,100,340,170,{mode:'pos',label:'Position',card:true}),Wg('value',1530,100,350,170,{label:'Last',prop:P+'LastLapTime',fmt:'time',card:true}),Wg('delta',1170,290,710,80,{card:true}),Wg('bar',1170,390,710,70,{label:'Fuel'})]),timingPage('#ffb21e'),carPage('#ffb21e')]})});
+ add('ac','ac-cup','Cup car','One-make cup style, inspired by Porsche Cup dashes: a big rev arc with the gear inside, a minimal black-and-white look and a red shift cue.',
+  {ShiftFlash:'all',ShiftColor:[255,30,30],Zones:[rpmZ({Colors:[[255,255,255],[255,255,255],[255,30,30]]})],
+   Dash:theme('#ff2d2d','Saira Condensed',{bg:'#000000',panel:'#101010',pages:[pg('Race',[Wg('tach',560,10,800,460,{style:'arc',colors:['#ffffff','#ffffff','#ff2d2d']}),Wg('gear',840,150,240,260),
+    Wg('speed',1400,60,480,230,{card:true}),Wg('value',1400,310,480,150,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),
+    Wg('value',40,60,480,150,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('delta',40,230,480,100,{card:true}),Wg('bar',40,350,480,110,{label:'Fuel',card:true})])]})});
+ add('ac','ac-edge','Edge-glow GT','Inspired by Mercedes-AMG GT warnings: the whole screen edge glows brighter as you approach the shift point. Clean white type on black.',
+  {ShiftFlash:'all',ShiftColor:[0,180,255],Zones:[rpmZ({Colors:[[0,180,255],[0,180,255],[255,255,255]]})],
+   Dash:theme('#00b4ff','Rajdhani',{bg:'#020304',panel:'#0b0f14',fx:Object.assign({},FXDEF,{edge:true,vig:true}),pages:[pg('Race',[Wg('tach',120,30,1680,40,{style:'gradient',colors:['#0050ff','#00b4ff','#ffffff']}),
+    Wg('gear',820,90,280,370),Wg('speed',480,120,320,260),Wg('value',120,140,340,120,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time'}),Wg('delta',120,290,340,80),
+    Wg('laps',1120,120,320,130,{mode:'pos',label:'Position'}),Wg('value',1460,120,340,130,{label:'Best',prop:P+'BestLapTime',fmt:'time'}),Wg('bar',1120,290,680,80,{label:'Fuel'})]),carPage('#00b4ff')]})});
+ add('ac','ac-retro','Retro digital','80s digital dash: amber segments, monospace numbers, scanlines. Great with classic cars.',
+  {ShiftFlash:'zone',ShiftColor:[255,120,0],Zones:[rpmZ({Colors:[[255,150,0],[255,150,0],[255,40,0]]})],
+   Dash:theme('#ff9a00','Share Tech Mono',{bg:'#0a0500',panel:'#1a0e00',text:'#ffb340',fx:Object.assign({},FXDEF,{scan:true,neon:true,boot:true}),pages:[pg('Drive',[Wg('tach',40,30,1840,80,{segments:40,colors:['#ff9a00','#ff9a00','#ff3b00']}),
+    Wg('speed',40,140,620,320,{color:'#ffb340'}),Wg('gear',700,130,280,330,{color:'#ff9a00'}),Wg('value',1020,140,420,150,{label:'RPM',prop:P+'Rpms',color:'#ffb340'}),Wg('value',1460,140,420,150,{label:'Water',prop:P+'WaterTemperature',unit:'°C'}),
+    Wg('bar',1020,320,860,130,{label:'Fuel',cmode:'position',colors:['#ff9a00']})])]})});
+ /* Forza Motorsport */
+ add('fm','fm-clean','Forza clean','Crisp cyan-and-white race layout: lap and delta left, gear and speed centre, fuel and boost meters right.',
+  {ShiftFlash:'all',Zones:[rpmZ({Colors:[[0,217,255],[166,77,255],[255,45,85]]}),...pedalsZ(),Z({Name:'Fuel',Start:54,Length:6,Property:P+'FuelPercent',ColorMode:'value',Colors:[R,Y,G]}),Z({Name:'Boost',Start:24,Length:6,Property:P+'TurboPercent',Colors:[[0,200,255],[200,0,255]]})],
+   Dash:theme('#00d9ff','Rajdhani',{pages:[pg('Race',[Wg('tach',40,20,1840,70,{style:'gradient',colors:['#00d9ff','#a64dff','#ff2d55']}),...lapBlock(40),Wg('gear',600,110,300,350,{color:'#00d9ff'}),Wg('speed',920,140,300,300,{card:true}),Wg('pedals',1240,120,130,340),
+    Wg('bar',1390,120,490,100,{card:true}),Wg('bar',1390,240,490,100,{label:'Boost',prop:P+'TurboPercent',cmode:'position',colors:['#00d9ff','#a64dff'],card:true}),Wg('laps',1390,360,490,100,{mode:'pos',label:'Position',card:true})]),timingPage('#00d9ff'),carPage('#00d9ff')]})});
+ add('fm','fm-night','Night race','Neon endurance at night: violet-to-cyan gradients, glowing type, edge glow at the shift point.',
+  {ShiftFlash:'all',ShiftColor:[255,0,170],Zones:[rpmZ({Colors:[[0,240,255],[120,0,255],[255,0,170]]}),Z({Name:'Brake',Start:30,Length:24,Reverse:true,Property:P+'Brake',ColorMode:'value',Colors:[[60,0,120],[255,0,120]]})],
+   Dash:theme('#7a5cff','Orbitron',{bg:'#05030c',panel:'#120c24',text:'#e8e6ff',fx:Object.assign({},FXDEF,{edge:true,neon:true,bg:'gradient'}),pages:[pg('Race',[Wg('tach',40,24,1840,50,{style:'gradient',colors:['#00f0ff','#7a00ff','#ff00aa']}),
+    Wg('gear',820,90,280,370,{color:'#00f0ff'}),Wg('speed',480,110,320,280),Wg('value',40,110,420,140,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('delta',40,270,420,90,{card:true}),Wg('laps',40,380,420,80,{mode:'pos',label:'P'}),
+    Wg('bar',1130,110,750,100,{label:'Boost',prop:P+'TurboPercent',cmode:'position',colors:['#00f0ff','#ff00aa'],card:true}),Wg('graph',1130,230,750,230,{color:'#ff00aa',card:true})]),timingPage('#7a5cff')]})});
+ /* Forza Horizon 6: neon festival */
+ add('fh6','fh-festival','Festival neon','Festival energy: hot pink and cyan, a big arc tach with the gear inside, a huge speedo, speed lines and glowing type.',
+  {ShiftFlash:'all',ShiftColor:[255,0,200],Zones:[rpmZ({Colors:[[0,255,200],[255,0,200],R]}),Z({Name:'Speed',Start:30,Length:24,Reverse:true,Property:P+'SpeedKmh',Max:350,ColorMode:'value',Colors:[[0,120,255],[0,255,255],[255,0,200]]}),Z({Name:'Boost',Start:54,Length:6,Property:P+'TurboPercent',Colors:[[0,200,255],[200,0,255]]}),Z({Name:'Brake',Start:24,Length:6,Property:P+'Brake',Colors:[[255,30,30]]})],
+   Dash:theme('#ff2fb3','Orbitron',{bg:'#09030d',panel:'#1a0a22',fx:Object.assign({},FXDEF,{neon:true,lines:true,pop:true}),pages:[pg('Drive',[Wg('tach',40,20,440,440,{style:'arc',colors:['#00ffd0','#ff2fb3','#ff2020']}),Wg('gear',160,140,200,220,{color:'#ffffff'}),Wg('speed',520,40,680,400,{color:'#ffffff'}),
+    Wg('bar',1240,40,640,90,{label:'Throttle',prop:P+'Throttle',cmode:'position',colors:['#00ffd0']}),Wg('bar',1240,150,640,90,{label:'Brake',prop:P+'Brake',cmode:'position',colors:['#ff2d55']}),Wg('bar',1240,260,640,90,{label:'Boost',prop:P+'TurboPercent',cmode:'position',colors:['#00ffd0','#ff2fb3']}),
+    Wg('laps',1240,370,310,90,{mode:'pos',label:'Pos',card:true}),Wg('value',1570,370,310,90,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true})]),pg('Trace',[Wg('graph',40,40,1840,260,{color:'#ff2fb3',card:true}),Wg('speed',40,320,600,140,{card:true}),Wg('gear',660,320,200,140),Wg('clock',1580,320,300,140,{card:true})])]})});
+ add('fh6','fh-synth','Synthwave','Sunset gradients, a retro grid background and chrome-purple type. Pure style.',
+  {ShiftFlash:'all',ShiftColor:[255,220,0],Zones:[rpmZ({Colors:[[255,0,150],[255,120,0],[255,230,0]]}),Z({Name:'Speed',Start:24,Length:36,Property:P+'SpeedKmh',Max:300,Colors:[[120,0,255],[255,0,150],[255,200,0]]})],
+   Dash:theme('#ff3fa4','Orbitron',{bg:'#12002a',panel:'#22004a',text:'#ffe8ff',fx:Object.assign({},FXDEF,{neon:true,scan:true,bg:'grid'}),pages:[pg('Cruise',[Wg('tach',40,24,1840,56,{style:'gradient',colors:['#ff0096','#ff7800','#ffe600']}),
+    Wg('speed',560,90,800,370,{color:'#ffe600'}),Wg('gear',1400,100,260,360,{color:'#ff3fa4'}),Wg('clock',40,110,480,140,{color:'#ff3fa4'}),Wg('bar',40,280,480,80,{label:'Boost',prop:P+'TurboPercent',cmode:'position',colors:['#ff0096','#ffe600']}),Wg('laps',1680,110,200,140,{mode:'pos',label:'Pos'})])]})});
+ add('fh6','fh-hyper','Hypercar','Minimal and fast: a thin gradient shift line, an oversized speed readout and a gear that pops on every shift.',
+  {ShiftFlash:'zone',ShiftColor:[255,110,0],Zones:[rpmZ({Colors:[[255,255,255],[255,160,0],[255,60,0]]})],
+   Dash:theme('#ff6e00','Saira Condensed',{bg:'#000000',panel:'#0d0d0d',fx:Object.assign({},FXDEF,{pop:true,vig:true,lines:true}),pages:[pg('Drive',[Wg('tach',40,26,1840,16,{style:'gradient',colors:['#ffffff','#ffa000','#ff3c00']}),
+    Wg('speed',380,60,900,400,{color:'#ffffff'}),Wg('gear',1320,90,260,360,{color:'#ff6e00'}),Wg('bar',1620,90,260,360,{label:'Boost',prop:P+'TurboPercent',orient:'v',cmode:'position',colors:['#ff6e00','#ffffff']}),Wg('pedals',40,90,300,360,{card:false})])]})});
+ /* Wreckfest 2 */
+ add('wf2','wf-banger','Banger','A huge health bar that drains to red, plus position, lap, gear and speed. Rugged, rusty orange.',
+  {ShiftFlash:'zone',ShiftColor:[255,255,255],Zones:[rpmZ(),Z({Name:'Health',Start:42,Length:18,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Speed',Start:24,Length:18,Reverse:true,Property:P+'SpeedKmh',Max:200,Colors:[[0,160,255]]})],
+   Dash:theme('#ffb000','Chakra Petch',{bg:'#0b0806',panel:'#1c1510',fx:Object.assign({},FXDEF,{hit:true,pop:true}),pages:[pg('Race',[Wg('bar',40,30,900,150,{label:'Health',prop:P+'CarDamagesMax',invert:true,card:true}),Wg('laps',40,200,300,260,{mode:'pos',label:'Pos',card:true}),
+    Wg('value',360,200,580,130,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',360,350,580,110,{label:'Last',prop:P+'LastLapTime',fmt:'time'}),
+    Wg('gear',970,50,300,410,{color:'#ffb000'}),Wg('speed',1300,50,580,260,{card:true}),Wg('tach',1300,330,580,130,{segments:14,card:true})])]})});
+ add('wf2','wf-derby','Demolition derby','Survival first: the whole left side is your health, the screen flashes red when you take a hit, and the ring shows damage.',
+  {ShiftFlash:'off',ShiftColor:[255,255,255],Zones:[Z({Name:'Health',Start:0,Length:60,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G],Background:[20,0,0]})],
+   Dash:theme('#ff3b30','Chakra Petch',{bg:'#080404',panel:'#1d0d0d',fx:Object.assign({},FXDEF,{hit:true,vig:true}),pages:[pg('Survive',[Wg('bar',40,30,240,430,{label:'Health',prop:P+'CarDamagesMax',invert:true,orient:'v',card:true}),
+    Wg('value',310,30,600,210,{label:'Damage',prop:P+'CarDamagesMax',fmt:'percent',color:'#ff3b30',card:true}),Wg('laps',310,260,600,200,{mode:'pos',label:'Survivors',card:true}),Wg('gear',950,40,300,420),Wg('speed',1290,40,590,420,{card:true})])]})});
+ /* Combat */
+ add('combat','cb-twisted','Twisted','Acid green and purple: health, armor and special charge bars, ammo and kills, scanlines, and a screen flash when you get hit.',
+  {ShiftFlash:'off',Zones:[Z({Name:'Special charge',Start:0,Length:24,Property:'custom:special',Max:1,Colors:[[140,0,255],[255,0,200]],Background:[10,0,20]}),Z({Name:'Health',Start:42,Length:18,Property:'custom:health',ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Armor',Start:24,Length:18,Reverse:true,Property:'custom:armor',Colors:[[0,200,255]],Background:[0,10,25]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[R],Flash:true})],
+   Dash:theme('#b04bff','Orbitron',{bg:'#07040c',panel:'#150b22',fx:Object.assign({},FXDEF,{hit:true,scan:true,neon:true}),pages:[pg('Fight',[Wg('bar',40,30,820,140,{label:'Health',prop:'custom:health',card:true}),Wg('bar',40,190,820,90,{label:'Armor',prop:'custom:armor',cmode:'position',colors:['#00c8ff'],card:true}),
+    Wg('bar',40,300,820,90,{label:'Special',prop:'custom:special',max:1,cmode:'position',colors:['#8c00ff','#a6ff00'],card:true}),Wg('lamp',40,405,820,55,{label:'Hit!',prop:'custom:hit',color:'#ff2020'}),
+    Wg('speed',900,50,420,410,{card:true}),Wg('gear',1340,50,220,410,{color:'#a6ff00'}),Wg('weapon',1580,50,300,195,{color:'#a6ff00',card:true}),Wg('value',1580,265,300,195,{label:'Kills',prop:'custom:kills',card:true})])]})});
+ add('combat','cb-arcade','Arcade HUD','Chunky yellow-and-red arcade look with big readouts for health, ammo and special, and a gear that pops.',
+  {ShiftFlash:'off',Zones:[Z({Name:'Health',Start:0,Length:30,Property:'custom:health',ColorMode:'value',Colors:[R,Y,G]}),Z({Name:'Special',Start:30,Length:30,Property:'custom:special',Max:1,Colors:[[255,210,0],[255,60,0]]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[[255,255,255]],Flash:true})],
+   Dash:theme('#ffd400','Chakra Petch',{bg:'#0a0a12',panel:'#1b1b2e',fx:Object.assign({},FXDEF,{hit:true,pop:true}),pages:[pg('Fight',[Wg('value',40,30,440,200,{label:'Health',prop:'custom:health',color:'#30d158',card:true}),Wg('value',40,250,440,210,{label:'Ammo',prop:'custom:ammo',color:'#ffd400',card:true}),
+    Wg('gear',520,40,280,420,{color:'#ffd400'}),Wg('speed',830,40,520,420,{card:true}),Wg('bar',1380,40,500,200,{label:'Special',prop:'custom:special',max:1,cmode:'position',colors:['#ffd400','#ff3b30'],card:true}),Wg('value',1380,260,500,200,{label:'Kills',prop:'custom:kills',card:true})])]})});
+ /* Universal */
+ add('any','any-default','Default','Works for any game: shift lights, gear, speed, lap and fuel.',
+  {Zones:[rpmZ()],Dash:theme('#ff3b30','Saira Condensed',{pages:[pg('Main',[Wg('tach',40,20,1840,70),Wg('value',40,140,480,140,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('laps',40,300,480,140,{mode:'pos',label:'Position',card:true}),Wg('speed',560,140,250,300),Wg('gear',830,110,260,350),Wg('bar',1120,140,760,100,{card:true}),Wg('pedals',1120,260,760,200,{card:true})])]})});
+ add('any','any-minimal','Minimal','Just the essentials: a gradient shift line, gear and speed. Quiet and easy to read.',
+  {Zones:[rpmZ()],Dash:theme('#30d158','Saira Condensed',{pages:[pg('Main',[Wg('tach',40,30,1840,24,{style:'gradient'}),Wg('gear',560,80,320,380),Wg('speed',920,120,440,300)])]})});
+
+ /* ---- analog ---- */
+ const NR=1e9,dl=(o)=>Object.assign({auto:false,div:1,red:NR},o);
+ add('any','any-classic','Classic gauges','Analog warmth: cream-faced tach and speedo with red needles, small fuel and water dials, and a big gear between them.',
+  {ShiftFlash:'zone',ShiftColor:[255,40,0],Zones:[rpmZ({Colors:[[255,200,120],[255,140,0],[255,30,0]]}),Z({Name:'Fuel',Start:54,Length:6,Property:P+'FuelPercent',ColorMode:'value',Colors:[R,Y,[255,200,120]]})],
+   Dash:theme('#c62828','Saira Condensed',{bg:'#15120e',panel:'#221d16',text:'#efe6cf',fx:Object.assign({},FXDEF,{vig:true}),pages:[pg('Drive',[
+    Wg('dial',40,130,220,220,dl({prop:P+'FuelPercent',label:'FUEL %',max:100,red:15,redLow:true,ticks:4,face:'cream',color:'#c62828'})),
+    Wg('dial',290,20,440,440,{face:'cream',color:'#c62828'}),
+    Wg('gear',790,90,340,300,{color:'#efe6cf'}),Wg('laps',790,390,340,70,{mode:'pos',label:'Pos'}),
+    Wg('dial',1190,20,440,440,dl({prop:P+'SpeedKmh',label:'km/h',max:260,ticks:13,face:'cream',color:'#c62828'})),
+    Wg('dial',1660,130,220,220,dl({prop:P+'WaterTemperature',label:'WATER °C',min:40,max:130,red:110,ticks:9,face:'cream',color:'#c62828'}))])]})});
+ add('ac','ac-five-dial','Five-dial classic','Inspired by classic rear-engine sports cars: five round black gauges with the big tach in the middle and orange needles.',
+  {ShiftFlash:'zone',ShiftColor:[255,138,0],Zones:[rpmZ({Colors:[[255,255,255],[255,138,0],[255,30,0]]}),...pedalsZ()],
+   Dash:theme('#ff8a00','Saira Condensed',{bg:'#000000',panel:'#0d0d0d',text:'#f2f2f2',fx:Object.assign({},FXDEF,{vig:true}),pages:[pg('Drive',[
+    Wg('dial',40,110,300,300,dl({prop:P+'FuelPercent',label:'FUEL',max:100,red:15,redLow:true,ticks:4,color:'#ff8a00'})),
+    Wg('dial',360,90,340,340,dl({prop:P+'OilTemperature',label:'OIL °C',min:40,max:160,red:130,ticks:6,color:'#ff8a00'})),
+    Wg('dial',730,10,460,460,{color:'#ff8a00'}),Wg('gear',905,335,110,125,{color:'#ff8a00'}),
+    Wg('dial',1220,90,340,340,dl({prop:P+'SpeedKmh',label:'km/h',max:300,ticks:6,color:'#ff8a00'})),
+    Wg('dial',1580,110,300,300,dl({prop:P+'WaterTemperature',label:'WATER °C',min:40,max:130,red:110,ticks:9,color:'#ff8a00'}))]),timingPage('#ff8a00')]})});
+ add('fh6','fh-muscle','Muscle car','Big twin dials with amber needles on a diamond-plate dash, a huge gear, and boost and throttle columns. Made for V8s.',
+  {ShiftFlash:'all',ShiftColor:[255,176,0],Zones:[rpmZ({Colors:[[255,176,0],[255,90,0],[255,0,0]]}),Z({Name:'Speed',Start:30,Length:24,Reverse:true,Property:P+'SpeedMph',Max:180,Colors:[[255,176,0],[255,60,0]]})],
+   Dash:theme('#ffb000','Saira Condensed',{bg:'#0d0b09',panel:'#1c1813',units:'mph',fx:Object.assign({},FXDEF,{bg:'plate',pop:true,vig:true}),pages:[pg('Cruise',[
+    Wg('dial',40,20,440,440,{color:'#ffb000'}),
+    Wg('bar',520,80,200,370,{label:'Boost',prop:P+'TurboPercent',orient:'v',cmode:'position',colors:['#ffb000','#ff3b30'],card:true}),Wg('gear',750,40,420,420,{color:'#ffb000'}),
+    Wg('bar',1200,80,200,370,{label:'Throttle',prop:P+'Throttle',orient:'v',cmode:'position',colors:['#30d158'],card:true}),
+    Wg('dial',1440,20,440,440,dl({prop:P+'SpeedMph',label:'MPH',max:180,ticks:9,color:'#ffb000'}))])]})});
+ /* ---- retro ---- */
+ add('fm','fm-vfd','VFD 80s','Vacuum-fluorescent teal, like an 80s Japanese digital dash: 48-segment tach, chunky numbers, a live RPM trace and scanlines.',
+  {ShiftFlash:'zone',ShiftColor:[255,77,109],Zones:[rpmZ({Colors:[[46,242,208],[46,242,208],[255,77,109]]}),Z({Name:'Throttle',Start:30,Length:24,Reverse:true,Property:P+'Throttle',Colors:[[46,242,208]]})],
+   Dash:theme('#2ef2d0','VT323',{bg:'#020807',panel:'#06201c',text:'#7dfcf0',fx:Object.assign({},FXDEF,{scan:true,neon:true}),pages:[pg('Drive',[
+    Wg('tach',40,24,1840,70,{segments:48,colors:['#2ef2d0','#2ef2d0','#ff4d6d']}),Wg('speed',40,120,560,340,{color:'#7dfcf0'}),Wg('gear',620,110,260,350,{color:'#2ef2d0'}),
+    Wg('graph',900,120,600,200,{label:'RPM',prop:P+'Rpms',max:9000,color:'#2ef2d0',card:true}),
+    Wg('bar',900,340,290,120,{label:'Throttle',prop:P+'Throttle',cmode:'position',colors:['#2ef2d0'],card:true}),Wg('bar',1210,340,290,120,{label:'Brake',prop:P+'Brake',cmode:'position',colors:['#ff4d6d'],card:true}),
+    Wg('value',1520,120,360,150,{label:'Fuel',prop:P+'Fuel',dec:1,unit:'L',card:true}),Wg('value',1520,290,360,170,{label:'Water',prop:P+'WaterTemperature',unit:'°C',card:true})])]})});
+ add('any','any-terminal','Terminal','Green phosphor CRT: a command-line look with scanlines, glowing type and a running speed trace.',
+  {ShiftFlash:'zone',ShiftColor:[180,255,180],Zones:[rpmZ({Colors:[[0,120,30],[51,255,102],[200,255,200]]})],
+   Dash:theme('#33ff66','VT323',{bg:'#010a02',panel:'#03140a',text:'#33ff66',fx:Object.assign({},FXDEF,{scan:true,neon:true,boot:true,vig:true}),pages:[pg('Main',[
+    Wg('text',40,20,700,70,{text:'> TELEMETRY_',color:'#33ff66'}),Wg('tach',760,34,1120,44,{segments:32,colors:['#1a8a3a','#33ff66','#c8ffc8']}),
+    Wg('speed',40,110,520,350,{color:'#33ff66'}),Wg('gear',580,110,260,350,{color:'#c8ffc8'}),
+    Wg('value',860,110,500,110,{label:'LAP',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',860,240,500,110,{label:'BEST',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('value',860,370,500,90,{label:'RPM',prop:P+'Rpms',card:true}),
+    Wg('graph',1380,110,500,350,{label:'SPEED',color:'#33ff66',card:true})])]})});
+ /* ---- modern retro ---- */
+ add('fh6','fh-restomod','Restomod','Old soul, new tech: a cream analog tach with a digital readout, a thin modern shift line, and clean cards for the rest.',
+  {ShiftFlash:'zone',ShiftColor:[211,84,0],Zones:[rpmZ({Colors:[[243,234,215],[226,166,74],[211,84,0]]}),...pedalsZ()],
+   Dash:theme('#e2a64a','Rajdhani',{bg:'#17140f',panel:'#231f18',text:'#f3ead7',fx:Object.assign({},FXDEF,{pop:true}),pages:[pg('Drive',[
+    Wg('tach',480,24,1400,14,{style:'gradient',colors:['#f3ead7','#e2a64a','#d35400']}),Wg('dial',40,30,420,420,{face:'cream',digital:true,color:'#d35400'}),
+    Wg('gear',490,70,260,390,{color:'#e2a64a'}),Wg('speed',770,90,510,300),
+    Wg('value',1300,60,580,130,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('laps',1300,210,280,120,{mode:'pos',label:'Pos',card:true}),Wg('clock',1600,210,280,120,{card:true}),
+    Wg('bar',1300,350,580,110,{label:'Fuel',card:true})])]})});
+ add('ac','ac-heritage','Heritage GT','A classic black tach in the middle with modern timing around it: lap, delta and splits left, speed, fuel and position right.',
+  {ShiftFlash:'all',ShiftColor:[200,16,46],Zones:[rpmZ({Colors:[[255,255,255],[255,255,255],[200,16,46]]}),...pedalsZ()],
+   Dash:theme('#c8102e','Saira Condensed',{bg:'#0a0a0a',panel:'#151515',fx:Object.assign({},FXDEF,{vig:true}),pages:[pg('Race',[
+    Wg('clock',40,20,500,90),...lapBlock(40),Wg('dial',720,10,480,460,{digital:false,color:'#c8102e'}),Wg('gear',905,330,110,130,{color:'#ffffff'}),
+    Wg('speed',1240,30,640,230,{card:true}),Wg('bar',1240,280,640,90,{card:true}),Wg('laps',1240,385,310,75,{mode:'pos',label:'P',card:true}),Wg('value',1570,385,310,75,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true})]),carPage('#c8102e')]})});
+ /* ---- futuristic / concept ---- */
+ add('fh6','fh-concept','Concept car','Show-car minimalism: wide futuristic type on a faint hex grid, a glass dial, floating numbers and thin light lines.',
+  {ShiftFlash:'all',ShiftColor:[255,255,255],Zones:[rpmZ({Colors:[[0,229,255],[0,229,255],[255,255,255]]}),Z({Name:'Speed',Start:30,Length:24,Reverse:true,Property:P+'SpeedKmh',Max:320,Colors:[[0,60,120],[0,229,255]]})],
+   Dash:theme('#00e5ff','Michroma',{bg:'#03060a',panel:'#0a1520',text:'#e9f6ff',fx:Object.assign({},FXDEF,{edge:true,bg:'hex',vig:true,pop:true}),pages:[pg('Drive',[
+    Wg('dial',40,40,400,400,{face:'glass',digital:true,color:'#00e5ff'}),Wg('tach',480,30,1080,10,{style:'gradient',colors:['#003c78','#00e5ff','#ffffff']}),
+    Wg('speed',480,70,860,300,{color:'#ffffff'}),Wg('gear',1360,90,220,280,{color:'#00e5ff'}),Wg('delta',480,390,1100,70),
+    Wg('bar',1620,60,110,380,{label:'Thr',prop:P+'Throttle',orient:'v',cmode:'position',colors:['#00e5ff']}),Wg('bar',1760,60,110,380,{label:'Brk',prop:P+'Brake',orient:'v',cmode:'position',colors:['#ff2d55']})])]})});
+ add('fm','fm-proto','Prototype HUD','Fighter-jet HUD meets race prototype: twin glass dials, magenta and cyan glow, sectors and tyres in the middle.',
+  {ShiftFlash:'all',ShiftColor:[255,45,149],Zones:[rpmZ({Colors:[[0,229,255],[255,45,149],[255,45,149]]}),...pedalsZ()],
+   Dash:theme('#ff2d95','Audiowide',{bg:'#050510',panel:'#10102a',text:'#e6f0ff',fx:Object.assign({},FXDEF,{neon:true,edge:true,bg:'grid'}),pages:[pg('Race',[
+    Wg('dial',40,30,420,420,{face:'glass',digital:true,color:'#ff2d95'}),
+    Wg('delta',480,40,340,90,{card:true}),Wg('gear',840,30,240,290,{color:'#ff2d95'}),Wg('value',1100,40,340,90,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),
+    Wg('tyres',480,150,340,170,{card:true}),Wg('pedals',1100,150,340,170,{card:true}),Wg('sectors',480,340,960,120,{card:true}),
+    Wg('dial',1460,30,420,420,dl({face:'glass',prop:P+'SpeedKmh',label:'KM/H',max:360,ticks:9,digital:true,color:'#00e5ff'}))]),timingPage('#ff2d95')]})});
+ add('ac','ac-lmh','Le Mans prototype','Dense endurance-prototype display in a wide techno font: lap, delta and splits, fuel laps, time left, tyres and position.',
+  {ShiftFlash:'all',ShiftColor:[0,90,255],Zones:[rpmZ({Colors:[[255,212,0],[255,212,0],[255,40,0]]}),Z({Name:'Pit limiter',Type:'flag',Start:30,Length:24,Property:P+'PitLimiterOn',Colors:[[0,90,255]],Flash:true}),...pedalsZ()],
+   Dash:theme('#ffd400','Michroma',{bg:'#000000',panel:'#111108',fx:Object.assign({},FXDEF,{pop:true}),pages:[pg('Stint',[
+    Wg('tach',40,20,1840,50,{style:'center',segments:32,colors:['#ffd400','#ffd400','#ff2800']}),
+    Wg('value',40,90,420,120,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',40,225,420,110,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('delta',40,350,420,110,{card:true}),
+    Wg('speed',480,90,340,190,{card:true}),Wg('value',480,300,340,160,{label:'Fuel laps',prop:P+'EstimatedFuelRemaingLaps',dec:1,card:true}),Wg('gear',840,90,240,370,{color:'#ffd400'}),
+    Wg('sectors',1100,90,780,110,{card:true}),Wg('tyres',1100,220,260,240,{card:true}),Wg('laps',1380,220,240,115,{mode:'pos',label:'Pos',card:true}),
+    Wg('value',1640,220,240,115,{label:'Time left',prop:P+'SessionTimeLeft',fmt:'time',card:true}),Wg('bar',1380,350,500,110,{card:true})]),carPage('#ffd400')]})});
+ /* ---- combat: grunge ---- */
+ add('combat','cb-junkyard','Junkyard','Rust and grime: a rusted health dial with a real needle, stencil type, your weapon up top and a screen that shakes red on hits.',
+  {ShiftFlash:'off',Zones:[Z({Name:'Health',Start:42,Length:18,Property:'custom:health',ColorMode:'value',Colors:[[255,30,0],[255,120,0],[224,192,144]],Background:[20,8,0]}),Z({Name:'Special',Start:0,Length:24,Property:'custom:special',Max:1,Colors:[[255,90,31],[255,210,127]],Background:[12,5,0]}),Z({Name:'Ammo',Start:24,Length:18,Reverse:true,Property:'custom:ammo',Max:30,Colors:[[224,192,144]]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[[255,40,0]],Flash:true})],
+   Dash:theme('#ff5a1f','Black Ops One',{bg:'#140c07',panel:'#2a1a10',text:'#ecd2a8',fx:Object.assign({},FXDEF,{bg:'grunge',hit:true,vig:true,pop:true}),pages:[pg('Scrap',[
+    Wg('dial',40,20,440,440,dl({face:'rust',prop:'custom:health',label:'HEALTH',max:100,red:25,redLow:true,ticks:5,digital:true,color:'#ff5a1f'})),
+    Wg('weapon',500,30,620,190,{color:'#ffb347',card:true}),Wg('bar',500,240,620,100,{label:'ARMOR',prop:'custom:armor',cmode:'position',colors:['#6b4426','#e0c090'],card:true}),
+    Wg('bar',500,360,620,100,{label:'SPECIAL',prop:'custom:special',max:1,cmode:'position',colors:['#ff5a1f','#ffd27f'],card:true}),
+    Wg('speed',1140,30,420,280,{card:true}),Wg('gear',1580,30,300,430,{color:'#ff5a1f'}),Wg('value',1140,330,420,130,{label:'KILLS',prop:'custom:kills',card:true})])]})});
+ add('combat','cb-warzone','Warzone','Olive drab and typewriter stencils: the weapon and ammo front and centre, health and armor bars, and an UNDER FIRE lamp.',
+  {ShiftFlash:'off',Zones:[Z({Name:'Ammo',Start:0,Length:24,Property:'custom:ammo',Max:30,Colors:[[195,211,107]],Background:[6,8,2]}),Z({Name:'Health',Start:30,Length:24,Reverse:true,Property:'custom:health',ColorMode:'value',Colors:[R,Y,[195,211,107]]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[R],Flash:true})],
+   Dash:theme('#c3d36b','Special Elite',{bg:'#11140b',panel:'#1f2414',text:'#d9dcc0',fx:Object.assign({},FXDEF,{bg:'grunge',scan:true,hit:true}),pages:[pg('Ops',[
+    Wg('weapon',40,30,700,220,{color:'#c3d36b',card:true}),Wg('value',40,270,340,190,{label:'AMMO',prop:'custom:ammo',color:'#c3d36b',card:true}),Wg('value',400,270,340,190,{label:'KILLS',prop:'custom:kills',card:true}),
+    Wg('bar',780,30,700,120,{label:'HEALTH',prop:'custom:health',colors:['#ff3b30','#ffb21e','#c3d36b'],card:true}),Wg('bar',780,170,700,90,{label:'ARMOR',prop:'custom:armor',cmode:'position',colors:['#5c6b3a','#c3d36b'],card:true}),
+    Wg('bar',780,280,700,90,{label:'SPECIAL',prop:'custom:special',max:1,cmode:'position',colors:['#8a7a3a','#f0e68c'],card:true}),Wg('lamp',780,390,700,70,{label:'UNDER FIRE',prop:'custom:hit',color:'#ff3b30'}),
+    Wg('speed',1500,30,380,260,{card:true}),Wg('gear',1500,310,380,150,{color:'#c3d36b'})])]})});
+ add('combat','cb-hellfire','Hellfire','Scorched black and fire: towering health and special columns, a burning ammo dial, and the screen flares red when you are hit.',
+  {ShiftFlash:'off',Zones:[Z({Name:'Special',Start:0,Length:24,Property:'custom:special',Max:1,Colors:[[120,0,0],[255,60,0],[255,200,60]],Background:[15,2,0]}),Z({Name:'Health',Start:30,Length:24,Reverse:true,Property:'custom:health',ColorMode:'value',Colors:[[255,0,0],[255,100,0],[255,200,60]]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[[255,255,255]],Flash:true})],
+   Dash:theme('#ff3b00','Black Ops One',{bg:'#0b0302',panel:'#1c0805',text:'#ffd9b0',fx:Object.assign({},FXDEF,{bg:'grunge',vig:true,hit:true,pop:true,edge:false}),pages:[pg('Burn',[
+    Wg('bar',40,20,200,440,{label:'HP',prop:'custom:health',orient:'v',cmode:'position',colors:['#7a0000','#ff3b00','#ffcc66'],card:true}),
+    Wg('bar',260,20,200,440,{label:'SPEC',prop:'custom:special',max:1,orient:'v',cmode:'position',colors:['#3a0000','#ff7a00','#fff0a0'],card:true}),
+    Wg('speed',480,30,560,300,{color:'#ffcc66'}),Wg('weapon',480,350,560,110,{color:'#ff7a00',card:true}),Wg('gear',1060,30,300,430,{color:'#ff3b00'}),
+    Wg('dial',1380,20,500,440,dl({prop:'custom:ammo',label:'AMMO',max:30,red:5,redLow:true,ticks:6,digital:true,color:'#ff3b00'}))])]})});
+ add('combat','cb-wasteland','Wasteland','Dust, rust and desperation: rusted fuel and speed dials, a big gear, and your weapon, health, kills and ammo on battered plates.',
+  {ShiftFlash:'off',Zones:[Z({Name:'Fuel',Start:54,Length:6,Property:P+'FuelPercent',ColorMode:'value',Colors:[R,Y,[224,164,88]]}),Z({Name:'Health',Start:0,Length:24,Property:'custom:health',ColorMode:'value',Colors:[R,Y,[224,164,88]],Background:[15,10,4]}),Z({Name:'Speed',Start:30,Length:24,Reverse:true,Property:P+'SpeedKmh',Max:240,Colors:[[224,164,88],[255,90,31]]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[R],Flash:true})],
+   Dash:theme('#e0a458','Special Elite',{bg:'#1a140c',panel:'#2b2216',text:'#f0dcb4',fx:Object.assign({},FXDEF,{bg:'grunge',vig:true,hit:true}),pages:[pg('Road',[
+    Wg('dial',40,60,360,360,dl({face:'rust',prop:P+'FuelPercent',label:'FUEL',max:100,red:15,redLow:true,ticks:4,color:'#e0a458'})),
+    Wg('dial',420,20,440,440,dl({face:'rust',prop:P+'SpeedKmh',label:'KM/H',max:240,ticks:8,color:'#ff5a1f'})),Wg('gear',880,40,240,420,{color:'#e0a458'}),
+    Wg('weapon',1140,30,740,170,{color:'#e0a458',card:true}),Wg('bar',1140,220,740,110,{label:'HEALTH',prop:'custom:health',colors:['#ff3b30','#ffb21e','#e0a458'],card:true}),
+    Wg('value',1140,350,360,110,{label:'KILLS',prop:'custom:kills',card:true}),Wg('value',1520,350,360,110,{label:'AMMO',prop:'custom:ammo',card:true})])]})});
+ return T;
+}
+const PRESETS=TEMPLATES;
+const defTpl=gk=>{const t=TEMPLATES();return t.find(x=>x.game==gk)||t[t.length-1]};
+const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'glow',IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:false,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
+function norm(c){
+ c=c||{};const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];
+ if(!Array.isArray(c.Profiles))c.Profiles=[];
+ c.Profiles.forEach(p=>{p.Zones=p.Zones||[];p.ShiftColor=p.ShiftColor||[0,80,255];p.ShiftFlash=p.ShiftFlash||'zone';p.Game=p.Game||'Default';
+  if(!p.Dash){const g=GAMES.find(g=>g.g.split('|').some(a=>a.toLowerCase()==p.Game.split('|')[0].toLowerCase()));p.Dash=JSON.parse(JSON.stringify(defTpl(g?g.k:'any').p.Dash))}
+  const D=p.Dash;if(!Array.isArray(D.pages)){D.pages=[pg('Main',D.widgets||[])];delete D.widgets}if(!D.pages.length)D.pages.push(pg('Main',[]));
+  D.fx=Object.assign({},FXDEF,D.fx||{});D.fxo=fxoNorm(D.fxo);ensureEdges(D);D.units=D.units||'kmh'});
+ // first load of an older/plain config: add the game profiles that aren't there yet (once)
+ if(!c.PresetsAdded){GAMES.forEach(g=>{const al=g.g.split('|').map(a=>a.toLowerCase());if(!c.Profiles.some(p=>p.Game.split('|').some(a=>al.includes(a.trim().toLowerCase()))))c.Profiles.push(JSON.parse(JSON.stringify(defTpl(g.k).p)))});c.PresetsAdded=true}
+ if(!c.Profiles.length)c.Profiles=d.Profiles;
+ return c;
+}
+
+/* ---------- demo lap (also fills anything the test bench doesn't set) ---------- */
+function demo(T){
+ const t=T%24;let g,rp,thr,brk,spd,clu=0;
+ if(t<12){g=1+Math.floor(t/2);const p=(t%2)/2;rp=48+52*p;thr=100;brk=0;spd=40+260*t/12;if(p<.04&&g>1)clu=100}
+ else if(t<15){const x=(t-12)/3;g=6-Math.floor(x*4);rp=72-18*Math.abs(Math.sin(x*12));thr=0;brk=95-50*x;spd=300-210*x}
+ else if(t<17){g=2;rp=55+3*Math.sin(t*6);thr=35;brk=0;spd=90}
+ else{const x=(t-17)/7,q=x*3.99;g=2+Math.floor(q);rp=50+50*(q%1);thr=100;brk=0;spd=90+170*x}
+ const dmg=(T*1.7)%100,lt=t*4.21,o={_RpmPct:rp,_Shift:rp>=97};
+ const s=(k,v)=>o[P+k]=v;
+ s('Gear',String(g));s('SpeedKmh',spd);s('SpeedMph',spd*.621371);s('Rpms',rp*80);s('MaxRpm',8000);s('Throttle',thr);s('Brake',brk);s('Clutch',clu);s('Handbrake',0);
+ s('FuelPercent',85-(T*.4)%60);s('Fuel',40-(T*.2)%30);s('MaxFuel',60);s('EstimatedFuelRemaingLaps',14.6-(T*.05)%10);s('CarDamagesMax',dmg);s('CarDamagesAvg',dmg*.6);s('TurboPercent',thr*.9*rp/100);s('Turbo',thr*.012*rp/100);
+ s('TCActive',thr>90&&g<=2&&Math.sin(T*23)>.3?1:0);s('ABSActive',brk>70&&Math.sin(T*31)>0?1:0);s('PitLimiterOn',t>22.5?1:0);
+ s('Position',3);s('OpponentsCount',20);s('CurrentLap',4+Math.floor(T/24));s('TotalLaps',20);s('RemainingLaps',16-Math.floor(T/24));s('SessionTimeLeft',1800-T%1800);s('IsInPitLane',0);
+ s('CurrentLapTime',lt);s('LastLapTime',101.381);s('BestLapTime',100.902);s('AllTimeBest',99.877);
+ s('CurrentSectorIndex',lt<34?1:lt<68?2:3);s('Sector1LastLapTime',33.912);s('Sector2LastLapTime',34.201);s('Sector3LastLapTime',33.268);s('Sector1BestLapTime',33.912);s('Sector2BestLapTime',33.877);s('Sector3BestLapTime',33.113);
+ s('WaterTemperature',88+4*Math.sin(T/7));s('OilTemperature',104+3*Math.sin(T/9));s('OilPressure',4.2+.3*Math.sin(T));s('BrakeBias',56.5);s('TCLevel',3);s('ABSLevel',2);
+ ['FrontLeft','FrontRight','RearLeft','RearRight'].forEach((c,i)=>{s('TyreTemperature'+c,82+i*4+8*Math.sin(T/5+i));s('TyrePressure'+c,26.8+i*.2+.3*Math.sin(T/6+i));s('TyreWear'+c,92-i*3-(T*.1)%20)});
+ ['Green','Yellow','Blue','White','Checkered'].forEach(f=>s('Flag_'+f,0));s('SpotterCarLeft',(T%10)>6&&(T%10)<7.6?1:0);s('SpotterCarRight',(T%10)>7.2&&(T%10)<8.8?1:0);
+ o['PersistantTrackerPlugin.SessionBestLiveDeltaSeconds']=Math.sin(T/3)*.45;o['PersistantTrackerPlugin.AllTimeBestLiveDeltaSeconds']=.3+Math.sin(T/3)*.45;o['PersistantTrackerPlugin.EstimatedLapTime']=101+Math.sin(T/3)*.45;
+ Object.assign(o,{'custom:health':100-dmg,'custom:armor':50+40*Math.sin(T/5),'custom:special':(T%8)/8,'custom:hit':T%9<.35?1:0,'custom:ammo':30-Math.floor(T%30),'custom:ammo_max':30,'custom:weapon_slot':1+Math.floor(T/30)%5,'custom:weapon':['Machine gun','Missiles','Napalm','Mines','Ricochet'][Math.floor(T/30)%5],'custom:kills':Math.floor(T/9)%20});
+ return o;
+}
+
+/* ---------- formatting ---------- */
+function ftime(n){if(!(n>0))return'–:––.–––';const m=Math.floor(n/60),s=n-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
+function fmt(w,v,units){
+ if(v==null||v==='')return'–';
+ let n=Number(v);
+ if(w.type=='speed'){if(isNaN(n))return'–';const mph=w.unit=='mph'||(w.unit!='kmh'&&units=='mph');return Math.round(mph&&/SpeedKmh$/.test(w.prop)?n*.621371:n)}
+ if(w.fmt=='text'||isNaN(n))return String(v);
+ const cv=CONV[w.conv||'none'];if(cv)n=cv[0](n);
+ if(w.fmt=='time')return ftime(n);
+ if(w.fmt=='delta')return(n>=0?'+':'−')+Math.abs(n).toFixed(w.dec>0?w.dec:3);
+ if(w.fmt=='percent')return n.toFixed(w.dec||0)+'%';
+ const u=w.unit||(cv&&cv[1])||'';return n.toFixed(w.dec||0)+(u?' '+u:'');
+}
+const gearTxt=v=>v==null?'N':v==='0'||v===0?'N':v==='-1'||v===-1?'R':String(v);
+const tyreCol=(mode,v)=>{if(v==null||isNaN(v))return'#ffffff14';if(mode=='temp')return v<70?'#0a84ff':v<100?'#30d158':v<110?'#ffb21e':'#ff3b30';if(mode=='wear')return hex(mix([[255,59,48],[255,178,30],[48,209,88]],clamp((v-40)/60)));return'#ffffff22'};
+
+/* ---------- dash renderer (studio canvas, thumbnails and the cluster screen) ---------- */
+function buildDash(host,prof,editable,page){
+ const d=prof.Dash,pages=d.pages||[{widgets:d.widgets||[]}],P0=pages[((page||0)%pages.length+pages.length)%pages.length],fx=Object.assign({},FXDEF,d.fx||{}),shiftCol=hex(prof.ShiftColor||[0,80,255]);
+ host.innerHTML='';host.style.color=d.text;host.style.fontFamily=FONTS[d.font]||FONTS['Saira Condensed'];host.style.setProperty('--wp',d.panel);host.style.setProperty('--acc',d.accent);
+ const acc=rgb(d.accent);
+ host.style.background=fx.bg=='gradient'?`radial-gradient(ellipse at 50% 120%,${hex(acc.map(v=>v*.35))} 0%,${d.bg} 65%)`:fx.bg=='carbon'?`repeating-linear-gradient(45deg,#ffffff06 0 6px,transparent 6px 12px),repeating-linear-gradient(-45deg,#00000040 0 6px,transparent 6px 12px),${d.bg}`:fx.bg=='hex'?`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='56' height='97'><path d='M28 0l28 16v33L28 65 0 49V16zM28 65v32' fill='none' stroke='${d.accent}' stroke-opacity='.16' stroke-width='1.5'/></svg>`)}") 0 0/56px 97px,radial-gradient(ellipse at 50% 0%,${hex(acc.map(v=>v*.22))},${d.bg} 70%)`:fx.bg=='plate'?`repeating-linear-gradient(45deg,#ffffff07 0 3px,transparent 3px 26px),repeating-linear-gradient(-45deg,#00000055 0 3px,transparent 3px 26px),linear-gradient(180deg,#ffffff0c,#0000 40%,#00000066),${d.bg}`:fx.bg=='grunge'?`radial-gradient(circle at 12% 30%,#00000088 0 5%,transparent 16%),radial-gradient(circle at 78% 72%,${hex(acc.map(v=>v*.3))}55 0 4%,transparent 20%),radial-gradient(circle at 55% 18%,#3a1e0e55 0 3%,transparent 12%),radial-gradient(circle at 30% 85%,#2b150866 0 6%,transparent 22%),repeating-linear-gradient(97deg,#ffffff05 0 1px,transparent 1px 7px),repeating-linear-gradient(3deg,#00000030 0 2px,transparent 2px 11px),radial-gradient(ellipse at 50% 50%,transparent 40%,#000000aa 100%),${d.bg}`:fx.bg=='grid'?`linear-gradient(${d.accent}22 2px,transparent 2px) 0 0/80px 60px,linear-gradient(90deg,${d.accent}22 2px,transparent 2px) 0 0/80px 60px,linear-gradient(180deg,${d.bg},${hex(acc.map(v=>v*.25))})`:d.bg;
+ host.classList.toggle('fx-neon',!!fx.neon);const fo=fxoNorm(d.fxo);host.style.setProperty('--neon',(fo.neon.amt/100*1.6).toFixed(2));host.style.setProperty('--pop',(1+fo.pop.amt/100).toFixed(2));
+ const ups=[];
+ for(const w of P0.widgets){
+  const el=document.createElement('div');el.className='w w-'+w.type+(w.card?' card':'');el.dataset.id=w.id;
+  Object.assign(el.style,{left:w.x+'px',top:w.y+'px',width:w.w+'px',height:w.h+'px'});
+  const col=w.color||d.text,lb=Math.max(16,Math.min(34,w.h*.2));
+  let u=()=>{};
+  if(w.type=='gear'){el.innerHTML=`<b style="font-size:${Math.min(w.h*.86,w.w*1.15)}px;color:${col}"></b>`;const b=el.firstChild;let last='';
+   u=(t,fl,F)=>{const g=gearTxt(t[w.prop]);if(g!=last){last=g;b.textContent=g;if(F.pop){b.classList.remove('gp');void b.offsetWidth;b.classList.add('gp')}}b.style.color=t._Shift&&fl?shiftCol:col}}
+  else if(w.type=='speed'){const mph=w.unit=='mph'||(w.unit!='kmh'&&d.units=='mph');el.innerHTML=`<b style="font-size:${Math.min(w.h*.6,w.w*.42)}px;color:${col}"></b><span class="lb" style="font-size:${lb}px;margin-top:6px">${esc(w.label||(mph?'mph':'km/h'))}</span>`;const b=el.firstChild;
+   u=t=>{b.textContent=fmt(w,t[w.prop],d.units)}}
+  else if(w.type=='value'){el.innerHTML=`<span class="lb" style="font-size:${lb}px">${esc(w.label)}</span><b style="font-size:${Math.min(w.h*.52,w.w*.2)}px;color:${col}"></b>`;const b=el.lastChild;
+   u=t=>{const v=t[w.prop];b.textContent=fmt(w,v);if(w.fmt=='delta')b.style.color=v==null?col:Number(v)<=0?'#30d158':'#ff3b30'}}
+  else if(w.type=='text'){el.innerHTML=`<b style="font-size:${w.h*.6}px;color:${col}">${esc(w.text)}</b>`}
+  else if(w.type=='dial'){
+   const FACE={dark:['#08090b','#f2f2f2','#ff3b30','#3a3f47'],cream:['#efe6cf','#1b1b1b','#c62828','#8d8165'],glass:['#ffffff06',col,'#ff2d55',col+'66'],rust:['#24160d','#ecd2a8','#ff5a1f','#6b4426']}[w.face||'dark']||[];
+   const [fc,tk,rc,rim]=FACE,pt=(a,r)=>[50+r*Math.sin(a*Math.PI/180),50-r*Math.cos(a*Math.PI/180)],ang=k=>-135+270*clamp(k);
+   let mx=+w.max||1,nd,dg;
+   const draw=()=>{const n=Math.max(2,w.ticks|0),span=(mx-w.min)||1,dv=+w.div||1,lw=String(Math.round(Math.max(Math.abs(w.min),Math.abs(mx))/dv)).length,fs=Math.min(7.5,(lw>2?44:58)/n,lw>2?6.5:7.5);let s=`<circle cx="50" cy="50" r="48" fill="${fc}" stroke="${rim}" stroke-width="2.5"/>`;
+    const rd=w.auto&&+w.max?w.red/w.max*mx:+w.red;if(w.red!=null&&(w.redLow?rd>w.min:rd<mx)){const a0=w.redLow?-135:ang((rd-w.min)/span),a1=w.redLow?ang((rd-w.min)/span):135,[x0,y0]=pt(a0,41),[x1,y1]=pt(a1,41);s+=`<path d="M${x0} ${y0}A41 41 0 ${a1-a0>180?1:0} 1 ${x1} ${y1}" fill="none" stroke="${rc}" stroke-width="5"/>`}
+    for(let i=0;i<=n*5;i++){const a=-135+270*i/(n*5),maj=i%5==0,[x0,y0]=pt(a,maj?36:39.5),[x1,y1]=pt(a,44);s+=`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${tk}" stroke-width="${maj?1.8:.7}" stroke-opacity="${maj?1:.6}"/>`;
+     if(maj){const v=(w.min+span*i/(n*5))/dv,[tx,ty]=pt(a,28.5);s+=`<text x="${tx}" y="${ty+2.6}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${tk}">${Math.round(v*10)/10}</text>`}}
+    s+=`<text x="50" y="63.5" text-anchor="middle" font-size="5" letter-spacing=".6" fill="${tk}" fill-opacity=".7">${esc(w.label||'')}</text>`;
+    if(w.digital)s+=`<text class="dg" x="50" y="82" text-anchor="middle" font-size="9" font-weight="800" fill="${tk}"></text>`;
+    s+=`<g class="nd" style="transform-origin:50px 50px"><path d="M49 56L50 7L51 56Z" fill="${col}"/><circle cx="50" cy="50" r="5" fill="${tk==='#1b1b1b'?'#1b1b1b':'#22262c'}" stroke="${col}" stroke-width="1"/></g>`;
+    el.innerHTML=`<svg viewBox="-2 -2 104 104">${s}</svg>`;nd=el.querySelector('.nd');dg=el.querySelector('.dg')};
+   draw();
+   u=t=>{if(w.auto){const m=Number(t[P+'MaxRpm']);if(m>1000&&Math.abs(m-mx)>50){mx=Math.ceil(m/1000)*1000;draw()}}
+    const v=Number(t[w.prop]),k=isNaN(v)?0:clamp((v-w.min)/((mx-w.min)||1));nd.style.transform=`rotate(${ang(k)}deg)`;if(dg)dg.textContent=isNaN(v)?'–':Math.round(v)}}
+  else if(w.type=='weapon'){const names=String(w.names||'').split(',').map(x=>x.trim()).filter(Boolean),nS=Math.max(1,names.length);
+   el.innerHTML=`<span class="lb" style="font-size:${lb}px">${esc(w.label)}</span><b class="wn" style="font-size:${Math.min(w.h*.3,w.w*.1)}px;color:${col}"></b><div class="wr"><div class="pips">${'<i></i>'.repeat(nS)}</div><span class="am" style="font-size:${Math.min(w.h*.2,w.w*.07)}px"></span></div>`;
+   const b=el.querySelector('.wn'),pips=[...el.querySelectorAll('.pips i')],am=el.querySelector('.am');let lastN='';
+   u=(t,fl,F)=>{const txt=t['custom:weapon'],slot=Number(t['custom:weapon_slot']),n=txt!=null&&txt!==''&&isNaN(Number(txt))?String(txt):slot>0?(names[slot-1]||'Weapon '+slot):txt!=null?(names[Number(txt)-1]||'Weapon '+txt):'–';
+    if(n!=lastN){lastN=n;b.textContent=n;if(F&&F.pop){b.classList.remove('gp');void b.offsetWidth;b.classList.add('gp')}}
+    const idx=slot>0?slot-1:names.findIndex(x=>x.toLowerCase()==n.toLowerCase());pips.forEach((p,i)=>{p.style.background=i==idx?col:'#ffffff1c'});
+    const a=t['custom:ammo'],mx=t['custom:ammo_max'];am.textContent=a==null?'':Math.round(a)+(mx>0?' / '+Math.round(mx):'')}}
+  else if(w.type=='clock'){el.innerHTML=`<b style="font-size:${Math.min(w.h*.6,w.w*.26)}px;color:${col}"></b>`;const b=el.firstChild;u=()=>{b.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:!w.h24})}}
+  else if(w.type=='laps'){el.innerHTML=`<span class="lb" style="font-size:${lb}px">${esc(w.label)}</span><b style="font-size:${Math.min(w.h*.5,w.w*.2)}px;color:${col}"></b>`;const b=el.lastChild;
+   u=t=>{const a=w.mode=='pos'?t[P+'Position']:t[P+'CurrentLap'],z=w.mode=='pos'?(t[P+'OpponentsCount']||0):t[P+'TotalLaps'];b.innerHTML=a==null?'–':esc(Math.round(a))+(z>0?`<small style="opacity:.5;font-size:.55em"> / ${esc(Math.round(z))}</small>`:'')}}
+  else if(w.type=='lamp'){el.innerHTML=`<b style="font-size:${Math.min(w.h*.42,w.w*.3)}px">${esc(w.label)}</b>`;el.style.color='#ffffff55';
+   u=(t,fl)=>{const v=Number(t[w.prop]),on=v>(w.thr??.5)&&(!w.flash||fl);el.style.background=on?w.color:'transparent';el.style.borderColor=on?w.color:'#ffffff22';el.style.color=on?'#000':'#ffffff55'}}
+  else if(w.type=='bar'){const v=w.orient=='v';el.innerHTML=`<div class="hd"><span class="lb" style="font-size:${lb}px">${esc(w.label)}</span><b style="font-size:${lb*1.25}px"></b></div><div class="tr"><div class="fl"></div></div>`;
+   const fl=el.querySelector('.fl'),b=el.querySelector('b'),cs=(w.colors||['#fff']).map(rgb);fl.style.inset='0';
+   if(w.cmode!='value')fl.style.background=cs.length>1?`linear-gradient(${v?'0deg':'90deg'},${cs.map(hex).join(',')})`:hex(cs[0]);
+   u=t=>{const raw=t[w.prop];let k=clamp((Number(raw)-w.min)/((w.max-w.min)||1));if(w.invert)k=1-k;if(raw==null||raw===''||isNaN(Number(raw)))k=0;
+    b.textContent=raw==null?'–':Math.round(k*100)+'%';fl.style.clipPath=v?`inset(${(1-k)*100}% 0 0 0)`:`inset(0 ${(1-k)*100}% 0 0)`;if(w.cmode=='value')fl.style.background=hex(mix(cs,k))}}
+  else if(w.type=='delta'){el.innerHTML=`<div class="hd"><span class="lb" style="font-size:${lb}px">${esc(w.label)}</span><b style="font-size:${lb*1.3}px"></b></div><div class="tr"><i class="mid"></i><div class="fl"></div></div>`;
+   const fl=el.querySelector('.fl'),b=el.querySelector('b');
+   u=t=>{const n=Number(t[w.prop]);if(t[w.prop]==null||isNaN(n)){b.textContent='–';fl.style.width='0';return}const k=clamp(Math.abs(n)/(w.max||1))*50,ah=n<=0;
+    b.textContent=(n>=0?'+':'−')+Math.abs(n).toFixed(3);b.style.color=ah?'#30d158':'#ff3b30';fl.style.background=ah?'#30d158':'#ff3b30';fl.style.width=k+'%';fl.style.left=ah?(50-k)+'%':'50%'}}
+  else if(w.type=='sectors'){el.innerHTML=[1,2,3].map(i=>`<div class="sc"><span class="lb" style="font-size:${lb}px">S${i}</span><b style="font-size:${Math.min(w.h*.34,w.w*.07)}px"></b></div>`).join('');const sc=[...el.children];
+   u=t=>{const cur=Number(t[P+'CurrentSectorIndex'])||0;sc.forEach((s,i)=>{const v=t[P+`Sector${i+1}LastLapTime`],bst=t[P+`Sector${i+1}BestLapTime`];s.lastChild.textContent=v>0?Number(v).toFixed(3):'–';
+    s.style.background=i+1==cur?d.accent+'55':v>0&&bst>0&&Math.abs(v-bst)<.001?'#bf5af2aa':v>0?'#30d15855':'#ffffff10'})}}
+  else if(w.type=='tyres'){const keys=['FrontLeft','FrontRight','RearLeft','RearRight'],base=w.mode=='pres'?'TyrePressure':w.mode=='wear'?'TyreWear':'TyreTemperature';
+   el.innerHTML=`<span class="lb" style="font-size:${lb}px">${w.mode=='pres'?'Pressure':w.mode=='wear'?'Wear':'Tyre temp'}</span><div class="ty">${keys.map(()=>`<div><b style="font-size:${Math.min(w.h*.14,w.w*.12)}px"></b></div>`).join('')}</div>`;const cells=[...el.querySelectorAll('.ty>div')];
+   u=t=>{keys.forEach((k,i)=>{let v=t[P+base+k];const n=Number(v),cv=CONV[w.conv||'none'];cells[i].style.background=tyreCol(w.mode,n);cells[i].firstChild.textContent=v==null||isNaN(n)?'–':(w.mode=='wear'?Math.round(n)+'%':w.mode=='pres'?cv[0](n).toFixed(1):Math.round(cv[0](n))+'°')})}}
+  else if(w.type=='graph'){el.innerHTML=`<span class="lb" style="font-size:${lb}px;position:absolute;left:16px;top:12px">${esc(w.label)}</span><svg viewBox="0 0 120 100" preserveAspectRatio="none" style="position:absolute;inset:${lb+18}px 12px 12px 12px;width:calc(100% - 24px);height:calc(100% - ${lb+30}px)"><polyline fill="none" stroke="${esc(w.color)}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
+   const pl=el.querySelector('polyline'),hist=[];let lt=0;
+   u=(t,fl,F,now)=>{if(now-lt<66)return;lt=now;const k=clamp((Number(t[w.prop])-w.min)/((w.max-w.min)||1));hist.push(100-k*96-2);if(hist.length>120)hist.shift();pl.setAttribute('points',hist.map((y,i)=>`${i+120-hist.length},${y.toFixed(1)}`).join(' '))}}
+  else if(w.type=='pedals'){el.innerHTML='<div><i style="background:#0a84ff"></i></div><div><i style="background:#ff3b30"></i></div><div><i style="background:#30d158"></i></div>';const is=el.querySelectorAll('i');
+   u=t=>{[P+'Clutch',P+'Brake',P+'Throttle'].forEach((p,i)=>is[i].style.height=clamp(Number(t[p])/100)*100+'%')}}
+  else if(w.type=='tach'){const cs=(w.colors||['#0f0']).map(rgb),n=Math.max(4,w.segments|0),start=w.start??60,lev=t=>clamp(((t._RpmPct??0)-start)/(100-start));
+   if(w.style=='arc'){el.classList.add('arc');el.innerHTML=`<svg viewBox="0 0 100 100" width="${w.w}" height="${w.h}"><path d="M21.7 78.3 A40 40 0 1 1 78.3 78.3" fill="none" stroke="#ffffff16" stroke-width="9" stroke-linecap="round" pathLength="100"/><path d="M21.7 78.3 A40 40 0 1 1 78.3 78.3" fill="none" stroke-width="9" stroke-linecap="round" pathLength="100"/></svg>`;
+    const pth=el.querySelectorAll('path')[1];
+    u=(t,fl)=>{const k=lev(t);if(t._Shift){pth.style.strokeDasharray='100 0';pth.style.stroke=fl?shiftCol:'#ffffff10'}else{pth.style.strokeDasharray=(k*100)+' 100';pth.style.stroke=hex(mix(cs,k))}}}
+   else if(w.style=='gradient'){el.classList.add('grad');el.innerHTML=`<div class="tr"><div class="fl" style="background:linear-gradient(90deg,${cs.map(hex).join(',')}${cs.length<2?','+hex(cs[0]):''})"></div></div>`;const fl=el.querySelector('.fl');
+    u=(t,fl2)=>{const k=lev(t);if(t._Shift){fl.style.clipPath='inset(0)';fl.style.background=fl2?shiftCol:'#ffffff10'}else{fl.style.background=`linear-gradient(90deg,${cs.map(hex).join(',')}${cs.length<2?','+hex(cs[0]):''})`;fl.style.clipPath=`inset(0 ${(1-k)*100}% 0 0 round 8px)`}}}
+   else{el.innerHTML='<i></i>'.repeat(n);const seg=[...el.children],center=w.style=='center';
+    const sc=seg.map((_,i)=>{const pos=center?Math.min(i,n-1-i)/((n-1)/2):i/(n-1);return hex(cs[Math.min(cs.length-1,Math.floor(pos*cs.length*.999))])});
+    u=(t,fl)=>{const k=lev(t);seg.forEach((s,i)=>{const on=center?Math.min(i,n-1-i)<Math.round(k*n/2):i<Math.round(k*n);s.style.background=t._Shift?(fl?shiftCol:'#ffffff12'):on?sc[i]:'#ffffff12'})}}}
+  if(editable&&w.id==selW){el.classList.add('sel');const r=document.createElement('div');r.className='rz';el.appendChild(r)}
+  host.appendChild(el);ups.push(u);
+ }
+ // flair overlays
+ const ov=n=>{const e=document.createElement('div');e.className='ov ov-'+n;host.appendChild(e);return e};
+ // edge lights: one element per side per layer
+ const layers=[];
+ for(const L of edgesOf(d)){if(!L.on||!L.sides.length)continue;const parts=[];
+  const lcol=k=>L.color=='custom'?L.custom:L.color=='gradient'?hex(mix(L.colors.map(rgb),k)):d.accent;
+  for(const sd of L.sides){const v=sd=='left'||sd=='right',e=ov('el');const th=L.style=='glow'?Math.round(30+L.size*2.2):Math.max(6,Math.round(L.size/4));
+   Object.assign(e.style,v?{top:0,bottom:0,width:th+'px',left:sd=='left'?0:'auto',right:sd=='right'?0:'auto'}:{left:0,right:0,height:th+'px',top:sd=='top'?0:'auto',bottom:sd=='bottom'?0:'auto'});
+   const part={sd,v,e,th,segs:[]};
+   if(L.style=='glow'){const dir={top:'180deg',bottom:'0deg',left:'90deg',right:'270deg'}[sd];part.grad=dir}
+   else if(L.style=='fill'){e.innerHTML='<i></i><i></i>';e.classList.add('el-fill',v?'v':'h');part.halves=[...e.children]}
+   else{const n=v?Math.max(3,Math.round(L.segments*480/1920)):Math.max(4,L.segments|0);e.classList.add('el-seg',v?'v':'h');e.innerHTML='<i></i>'.repeat(n);part.segs=[...e.children].map((s,i)=>{const pp=(i+.5)/n;return{s,p:v?1-pp:pp}})}
+   parts.push(part)}
+  layers.push({L,parts,lcol,last:-1e9,prev:null})}
+ const lvlOf=(Ly,t,now,fl)=>{const L=Ly.L;
+  if(L.src=='rpm'){const rp=t._RpmPct??0;if(t._Shift)return{k:1,c:L.flash?(fl?shiftCol:null):Ly.lcol(1)};const k=clamp((rp-L.start)/Math.max(1,97-L.start));return{k,c:Ly.lcol(k)}}
+  const raw=t[L.prop],n=Number(raw);if(raw==null||isNaN(n))return{k:0,c:null};
+  if(L.kind=='level'){let k=clamp((n-L.min)/((L.max-L.min)||1));if(L.invert)k=1-k;return{k,c:Ly.lcol(k)}}
+  if(L.kind=='jump'){if(Ly.prev!=null&&n-Ly.prev>=L.thr)Ly.last=now;Ly.prev=n;const k=Math.max(0,1-(now-Ly.last)/Math.max(50,L.hold));return{k,c:Ly.lcol(1)}}
+  const act=n>L.thr;if(act)Ly.last=now;const k=act?(L.flash?(fl?1:0):1):Math.max(0,1-(now-Ly.last)/Math.max(1,L.hold));return{k,c:Ly.lcol(1)}};
+ const clipLo=(v,x)=>v?`inset(${x}% 0 0 0)`:`inset(0 ${x}% 0 0)`,clipHi=(v,x)=>v?`inset(0 0 ${x}% 0)`:`inset(0 0 0 ${x}%)`;
+ const oLines=fx.lines&&ov('lines'),oScan=fx.scan&&ov('scan'),oVig=fx.vig&&ov('vig');
+ if(oLines)oLines.style.animationDuration=(0.15+(100-fo.lines.speed)/100*.6).toFixed(2)+'s';
+ if(oScan)oScan.style.opacity=fo.scan.amt/50;if(oVig)oVig.style.background=`radial-gradient(ellipse at center,transparent ${Math.round(75-fo.vig.amt*.35)}%,#000000${Math.round(Math.min(255,fo.vig.amt*2.4)).toString(16).padStart(2,'0')} 100%)`;
+ let hitT=-1e9,lastDmg=null;const bt0=performance.now();
+ return(t,fl)=>{const now=performance.now(),F=t._FxOff?{}:fx;
+  if(F.boot&&now-bt0<fo.boot.ms){const k=Math.sin(Math.min(1,(now-bt0)/fo.boot.ms)*Math.PI);t=Object.assign({},t,{_RpmPct:60+40*k,_Shift:false})}
+  for(const u of ups)u(t,fl,F,now);
+  const on=!t._FxOff;
+  for(const Ly of layers){const L=Ly.L,{k,c:col}=on?lvlOf(Ly,t,now,fl):{k:0,c:null};
+   for(const pt of Ly.parts){const v=pt.v;
+    if(L.style=='glow'){pt.e.style.opacity=col?k:0;if(col)pt.e.style.background=`linear-gradient(${pt.grad},${col} 0%,${col}55 35%,transparent 100%)`}
+    else if(L.style=='fill'){const[A,B]=pt.halves,x=v2=>((1-v2)*100).toFixed(1);pt.e.style.filter=col?`drop-shadow(0 0 ${L.size/3}px ${col})`:'none';
+     [A,B].forEach(h=>h.style.background=col||'transparent');
+     // halves are ordered lo→hi (left→right, bottom→top)
+     const lo=v?B:A,hi=v?A:B;
+     if(L.dir=='start'){lo.style.clipPath=clipLo(v,x(clamp(k*2)));hi.style.clipPath=clipLo(v,x(clamp(k*2-1)))}
+     else if(L.dir=='ends'){lo.style.clipPath=clipLo(v,x(k));hi.style.clipPath=clipHi(v,x(k))}
+     else{lo.style.clipPath=clipHi(v,x(k));hi.style.clipPath=clipLo(v,x(k))}}
+    else{pt.e.style.filter=col?`drop-shadow(0 0 ${L.size/4}px ${col})`:'none';
+     for(const sg of pt.segs){const p=sg.p,q=L.dir=='start'?p:L.dir=='ends'?Math.min(p,1-p)*2:Math.abs(p-.5)*2,lit=L.dir=='start'?p<k:L.dir=='ends'?Math.min(p,1-p)<k/2:Math.abs(p-.5)<k/2;
+      sg.s.style.background=lit&&col?(L.color=='gradient'&&!(t._Shift&&L.src=='rpm')?hex(mix(L.colors.map(rgb),q)):col):'#ffffff10'}}}}
+  if(oLines)oLines.style.opacity=on?clamp((Number(t[P+'SpeedKmh'])-fo.lines.start)/220)*fo.lines.amt/100:0;
+  if(oScan)oScan.style.display=on?'':'none';if(oVig)oVig.style.display=on?'':'none';
+ };
+}
+
+/* ---------- ring ---------- */
+const DW=2060,DH=620,PAD=70;
+function ledPos(i){
+ if(i<24)return[PAD+(i+.5)*1920/24,PAD/2,1];
+ if(i<30)return[DW-PAD/2,PAD+(i-24+.5)*480/6,0];
+ if(i<54)return[DW-PAD-(i-30+.5)*1920/24,DH-PAD/2,1];
+ return[PAD/2,DH-PAD-(i-54+.5)*480/6,0];
+}
+// a zone's logical LEDs in fill order: an explicit list (drawn/edited zones) or a Start/Length range (templates, mirrored edge lights)
+const zl=z=>Array.isArray(z.Leds)&&z.Leds.length?z.Leds.map(i=>((i%60)+60)%60):Array.from({length:Math.max(0,Math.min(60,z.Length|0))},(_,i)=>(((z.Start+(z.Reverse?(z.Length|0)-1-i:i))%60)+60)%60);
+function ringFrame(c,p,t,fl){
+ const f=Array(60).fill(null);if(!p)return f.fill(c.IdleColor);
+ const rp=t._RpmPct??0,shift=!!t._Shift;
+ for(const z of p.Zones){const L=zl(z),len=L.length;if(!len)continue;const put=(i,col)=>{f[L[i]]=col};
+  const bg=z.Background||OFF;if(bg[0]+bg[1]+bg[2]>0)for(let i=0;i<len;i++)put(i,bg);
+  const cs=z.Colors&&z.Colors.length?z.Colors:[[255,255,255]];
+  if(z.Type=='rpm'&&shift&&p.ShiftFlash=='zone'){if(fl)for(let i=0;i<len;i++)put(i,p.ShiftColor);continue}
+  let lv;
+  if(z.Type=='rpm')lv=clamp((rp-z.BarStartPercent)/Math.max(1,100-z.BarStartPercent));
+  else{const raw=Number(t[z.Property]);if(t[z.Property]==null||isNaN(raw))continue;
+   if(z.Type=='flag')lv=(z.Invert?raw<z.Threshold:raw>z.Threshold)?1:0;else{lv=clamp((raw-z.Min)/((z.Max-z.Min)||1));if(z.Invert)lv=1-lv}}
+  if(z.Type=='flag'){if(lv>.5&&(!z.Flash||fl))for(let i=0;i<len;i++)put(i,cs[0]);continue}
+  const lit=Math.round(lv*len),vc=mix(cs,lv);for(let i=0;i<lit;i++)put(i,z.ColorMode=='value'?vc:cs[Math.min(cs.length-1,Math.floor(i*cs.length/len))]);
+ }
+ if(shift&&p.ShiftFlash=='all')f.fill(fl?p.ShiftColor:OFF);
+ return f.map(x=>x||OFF);
+}
+
+/* ---------- icons ---------- */
+const IC={swap:'<path d="M4 9h14l-4-4M20 15H6l4 4"/>',minus:'<path d="M5 12h14"/>',screen:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h4M15 10v4"/>',ring:'<rect x="2.5" y="5" width="19" height="14" rx="3.5" stroke-dasharray="2.6 2.2"/><rect x="6.5" y="9" width="11" height="6" rx="1"/>',device:'<path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M9 7V4h6v3M6 7l1 13h10l1-13"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
+ front:'<rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4"/>',back:'<rect x="4" y="4" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M15 9h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-4"/>',
+ undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',redo:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>',play:'<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',pause:'<path d="M8 5v14M16 5v14" stroke-width="3.2"/>',
+ search:'<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',chev:'<path d="m6 9 6 6 6-6"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>',io:'<path d="M12 3v12M7 8l5-5 5 5M5 21h14"/>',keys:'<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+ launch:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',data:'<path d="M3 12h4l3-8 4 16 3-8h4"/>',hand:'<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12M11 11.5v-7a1.5 1.5 0 0 1 3 0V12M14 11.5V6.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L3 15.5a1.6 1.6 0 0 1 2.4-2L8 15"/>',
+ effects:'<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/>',layout:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>',check:'<path d="m5 12 5 5 9-10"/>'};
+const icon=(n,c='ic')=>`<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
+const wicon=t=>`<svg viewBox="0 0 44 28" aria-hidden="true">${ICON[t]}</svg>`;
+
+
+/* ---------- state ---------- */
+const SW=['#ffffff','#ff3b30','#ff9500','#ffd60a','#30d158','#00c7be','#0a84ff','#bf5af2'];
+let cfg,cur=0,curPage=0,mode='screen',selZ=-1,hist=[],fut=[],last='',saved='',dashUp=()=>{},playing=true,T0=0,Tp=0,testPat=false,hovW=null,brush='new';
+let LIVE=false,live=null,es=null,subKey='',pvT=0,simBusy=false,lastSim=0,lastStx='';
+const P_=()=>cfg.Profiles[cur];
+const PG_=()=>{const ps=P_().Dash.pages;curPage=Math.max(0,Math.min(curPage,ps.length-1));return ps[curPage]};
+const WS_=()=>PG_().widgets;
+const W_=()=>WS_().find(w=>w.id==selW);
+const Z_=()=>P_().Zones[selZ];
+
+function commit(){syncAuto();const s=JSON.stringify(cfg);if(s==last)return;hist.push(last);if(hist.length>100)hist.shift();fut=[];last=s;persist()}
+let asT=0,saving=false;
+function persist(){try{localStorage.setItem('clusterstudio',last);localStorage.setItem('clusterstudio_dirty',LIVE&&last!=saved?'1':'')}catch(e){}$('#save').dataset.dirty=last!=saved;
+ if(LIVE&&last!=saved){clearTimeout(asT);asT=setTimeout(autoSave,800)}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;pushPreview();resubscribe()}
+function undo(){if(!hist.length)return;fut.push(last);last=hist.pop();cfg=JSON.parse(last);cur=Math.min(cur,cfg.Profiles.length-1);persist();render();toast('Undone')}
+function redo(){if(!fut.length)return;hist.push(last);last=fut.pop();cfg=JSON.parse(last);cur=Math.min(cur,cfg.Profiles.length-1);persist();render();toast('Redone')}
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1600)}
+
+/* ---------- binding: data-b="w.color" (w widget, th theme, p profile, z zone, g global) ---------- */
+function root(r){return{el:EL_(),w:W_(),th:P_().Dash,fx:P_().Dash.fx,fo:P_().Dash.fxo,pg:PG_(),p:P_(),z:Z_(),g:cfg}[r]}
+function setB(path,v){const k=path.split('.'),o=root(k.shift());if(!o)return;let x=o;while(k.length>1)x=x[k.shift()];x[k[0]]=v}
+function getB(path){const k=path.split('.');let x=root(k.shift());for(const s of k){if(x==null)return;x=x[s]}return x}
+function conv(el,raw){const t=el.dataset.t;return t=='num'?(raw===''?0:+raw):t=='rgb'?rgb(raw):t=='bool'?raw===true||raw==='true':raw}
+function after(full){const z=Z_();if(z&&!(z.Leds&&z.Leds.length)){z.Start=((z.Start%60)+60)%60;z.Length=Math.max(1,Math.min(60,z.Length|0))}cfg.RingOffset=((cfg.RingOffset%60)+60)%60;
+ rebuildDash();markZone();renderSide();renderProf();if(full)renderInsp();pushPreview()}
+
+/* ---------- control builders ---------- */
+const F=(label,ctl,col)=>`<div class="f${col||ctl.includes('segc wide')?' col':''}">${label?`<span>${label}</span>`:''}${ctl}</div>`;
+const tx=(b,v,ph='')=>`<input data-b="${b}" value="${esc(v)}" placeholder="${esc(ph)}">`;
+const nm=(b,v,st='any')=>`<input type="number" step="${st}" data-b="${b}" data-t="num" value="${esc(v)}">`;
+const seg=(b,v,opts,t='')=>`<div class="segc${opts.length>3?' wide':''}" role="group">${opts.map(([a,l])=>`<button data-b="${b}" data-v="${esc(a)}" ${t?`data-t="${t}"`:''} aria-pressed="${String(a)==String(v)}">${l}</button>`).join('')}</div>`;
+const tog=(b,v,l)=>`<button class="tog" data-b="${b}" data-v="${!v}" data-t="bool" aria-pressed="${!!v}">${l}<i></i></button>`;
+const swOld=(b,v,rgbMode)=>{const hv=rgbMode?hex(v||[0,0,0]):v||'#ffffff',t=rgbMode?'data-t="rgb"':'';return`<div class="sws">${SW.map(c=>`<button data-b="${b}" data-v="${c}" ${t} style="background:${c}" aria-label="${c}" aria-pressed="${c.toLowerCase()==hv.toLowerCase()}"></button>`).join('')}<input type="color" data-b="${b}" ${t} value="${hv}" title="Custom colour" aria-label="Custom colour"></div>`};
+const cp=(b,v,rgbMode,label)=>{const hv=rgbMode?hex(v||[0,0,0]):(v||'#ffffff');return`<button class="cchip" title="${hv.toUpperCase()}" data-cp="${b}" data-rgb="${rgbMode?1:''}" aria-label="${esc(label||'Colour')}: ${hv}"><i style="background:${hv}"></i>${label?`<span>${esc(label)}</span>`:`<small>${hv.toUpperCase()}</small>`}</button>`};
+const sw=(b,v,rgbMode)=>cp(b,v,rgbMode);
+const PAL=['#ffffff','#c7ccd3','#6b7280','#1f2937','#000000','#ff3b30','#ff6b6b','#ff2d55','#ff2fb3','#bf5af2','#7a5cff','#5e5ce6','#0a84ff','#00b4ff','#00d9ff','#00c7be','#30d158','#a6ff00','#ffd60a','#ffb21e','#ff9500','#ff6e00','#8b5a2b','#05070a'];
+function openColor(btn){const b=btn.dataset.cp,rgbMode=!!btn.dataset.rgb,v=getB(b),hv=rgbMode?hex(v||[0,0,0]):(v||'#ffffff'),d=P_().Dash;
+ const theme=[d.accent,d.text,d.bg,d.panel,hex(P_().ShiftColor)].filter((c,i,a)=>a.indexOf(c)==i);
+ const p=openPop(btn,`<div class="cpal"><h4>Colours</h4><div class="grid">${PAL.map(c=>`<button data-cpv="${c}" style="background:${c}" aria-label="${c}" aria-pressed="${c.toLowerCase()==hv.toLowerCase()}"></button>`).join('')}</div>
+  <h4>This profile</h4><div class="grid">${theme.map(c=>`<button data-cpv="${esc(c)}" style="background:${esc(c)}" aria-label="${esc(c)}"></button>`).join('')}</div>
+  <div class="hexrow"><input type="color" value="${hv}" aria-label="Pick any colour"><input class="hex" value="${hv.toUpperCase()}" maxlength="7" aria-label="Hex colour"></div></div>`,'cpop');
+ p.dataset.target=b;p.dataset.rgb=rgbMode?1:'';const set=c=>{if(!/^#[0-9a-f]{6}$/i.test(c))return;setB(b,rgbMode?rgb(c):c);after(false);p.querySelector('.hex').value=c.toUpperCase();p.querySelector('input[type=color]').value=c.toLowerCase();btn.querySelector('i').style.background=c;const sm=btn.querySelector('small');if(sm)sm.textContent=c.toUpperCase()};
+ p.querySelector('input[type=color]').addEventListener('input',e=>set(e.target.value));p.querySelector('.hex').addEventListener('input',e=>{let c=e.target.value.trim();if(c[0]!='#')c='#'+c;set(c)});
+ p.addEventListener('click',e=>{const s=e.target.closest('[data-cpv]');if(s){set(s.dataset.cpv);closePop();commit();renderInsp()}});p.addEventListener('change',()=>commit())}
+function grad(b,arr,rgbMode){const hx=arr.map(c=>rgbMode?hex(c):c);return`<div class="grad">${hx.map((c,i)=>`<button class="cdot" data-cp="${b}.${i}" data-rgb="${rgbMode?1:''}" style="background:${c}" aria-label="Colour ${i+1}: ${c}"></button>`).join('')}<div class="strip" style="background:linear-gradient(90deg,${hx.length>1?hx.join(','):hx[0]+','+hx[0]})"></div><button class="icon" data-gadd="${b}" data-rgb="${rgbMode?1:''}" aria-label="Add colour" ${arr.length>=5?'disabled':''}>${icon('plus')}</button><button class="icon" data-gdel="${b}" aria-label="Remove colour" ${arr.length<2?'disabled':''}>${icon('x')}</button></div>`}
+function lv(p){if(!(LIVE&&live&&live._Running))return'';const v=live[p];return v==null?'<small class="nd">no data</small>':`<small class="lv">${esc(typeof v=='number'?+v.toFixed(2):v)}</small>`}
+const pick=(b,v)=>`<button class="pick" data-pick="${b}"><span>${esc(friendly(v))}</span>${lv(v)||`<small>${icon('chev')}</small>`}</button>`;
+
+/* ---------- rendering ---------- */
+function render(){renderProf();renderRail();rebuildDash();renderSide();renderInsp();markZone();fit()}
+function renderProf(){const p=P_();$('#profBtn').innerHTML=`<i class="dot" style="background:${esc(p.Dash.accent)}"></i>${esc(p.Game.split('|')[0])}<small>${cur+1}/${cfg.Profiles.length}</small>${icon('chev')}`}
+function renderRail(){document.querySelectorAll('[data-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.mode==mode);b.innerHTML=icon(b.dataset.mode)+{screen:'Screen',ring:'Ring',effects:'Effects',device:'Devices'}[b.dataset.mode]});
+ const s=$('#screen');s.classList.toggle('edit',mode=='screen');s.classList.toggle('ringmode',mode=='ring');s.classList.toggle('devmode',mode=='device');
+ $('#hint').textContent=mode=='screen'?'Drag to move · corner to resize · drop gauges from the left':mode=='effects'?'Pick an effect, tune it on the right, press Preview to see it':mode=='ring'?ringHint():LIVE?'Live link to your hardware: test effects, patterns and values':'Devices connect when Cluster Studio runs on the rig'}
+function rebuildDash(){dashUp=buildDash($('#screen'),P_(),mode=='screen',curPage);renderPages();if(hovW)$(`.w[data-id="${CSS.escape(hovW)}"]`)?.classList.add('hov');placeTool()}
+
+const FXL=[['pop','Gear pop','Gear number bounces on each shift'],['neon','Neon glow','Glowing text and bars'],['lines','Speed lines','Streaks that build with speed'],['scan','Scanlines','Retro CRT lines'],['vig','Vignette','Darkened corners'],['boot','Start-up sweep','Revs sweep up when the cluster loads']];
+let selFx='e:0',prevFx=null;
+const EI=()=>selFx.startsWith('e:')?+selFx.slice(2):-1;
+const EL_=()=>(P_().Dash.edges||[])[EI()];
+const SIDEN={top:'Top',right:'Right',bottom:'Bottom',left:'Left'};
+const sideMini=sd=>`<svg class="smini" viewBox="0 0 30 12" aria-hidden="true"><rect x="1" y="1" width="28" height="10" rx="2" fill="none" stroke="#ffffff30"/>${sd.map(x=>({top:'<path d="M3 1.5h24"/>',bottom:'<path d="M3 10.5h24"/>',left:'<path d="M1.5 3v6"/>',right:'<path d="M28.5 3v6"/>'}[x])).join('')}</svg>`;
+function syncAuto(){cfg.Profiles.forEach(p=>{if(p.Dash){ensureEdges(p.Dash);p.Zones=(p.Zones||[]).filter(z=>!z.Auto).concat(edgeZones(p))}})}
+const rng=(b,v,mn,mx,st,suf)=>`<div class="rng"><input type="range" min="${mn}" max="${mx}" step="${st}" data-b="${b}" data-t="num" value="${v}" aria-label="${esc(b)}"><b data-suf="${esc(suf)}">${v}${esc(suf)}</b></div>`;
+function renderSide(){const p=P_(),S=$('#side');
+ if(mode=='effects'){const D=p.Dash,fx=D.fx;ensureEdges(D);S.innerHTML=`<div class="sec"><h3>Edge lights <span>${D.edges.length}</span></h3>
+  <ul class="fxl">${D.edges.map((L,i)=>`<li><button class="fxc" data-fxsel="e:${i}" aria-current="${selFx=='e:'+i}"><span><b>${esc(L.name)}</b><small>${sideMini(L.sides)} ${L.src=='rpm'?'RPM':esc(friendly(L.prop))}${L.ring?' · ring':''}</small></span></button><button class="tog mini" data-b="th.edges.${i}.on" data-v="${!L.on}" data-t="bool" aria-pressed="${!!L.on}" aria-label="${esc(L.name)} on/off"><i></i></button></li>`).join('')||'<li class="p">No edge lights yet.</li>'}</ul>
+  <button class="btn" style="width:100%;margin-top:8px" id="addEdge">${icon('plus')}Add edge light</button></div>
+  <div class="sec"><h3>Screen effects</h3><ul class="fxl">${FXL.map(([k,n,dsc])=>`<li><button class="fxc" data-fxsel="${k}" aria-current="${k==selFx}"><span><b>${n}</b><small>${dsc}</small></span></button><button class="tog mini" data-b="fx.${k}" data-v="${!fx[k]}" data-t="bool" aria-pressed="${!!fx[k]}" aria-label="${n} on/off"><i></i></button></li>`).join('')}</ul></div>
+  <div class="sec"><h3>Backdrop</h3>${seg('fx.bg',fx.bg,[['solid','Solid'],['gradient','Glow'],['carbon','Carbon'],['grid','Grid'],['hex','Hex'],['plate','Plate'],['grunge','Grunge']])}</div>`;return}
+ if(mode=='screen'){const d=p.Dash;
+  S.innerHTML=`<div class="sec"><h3>Add gauge</h3><div class="lib">${Object.entries(WT).map(([k,v])=>`<button draggable="true" data-add="${k}" title="Click or drag onto the screen">${wicon(k)}${v.n}</button>`).join('')}</div></div>
+  <div class="sec"><h3>Layers <span>${WS_().length}</span></h3><ul class="layers">${[...WS_()].reverse().map(w=>`<li><button data-selw="${esc(w.id)}" aria-current="${w.id==selW}"><i style="background:${esc(w.color||(w.colors&&w.colors[w.colors.length-1])||d.accent)}"></i>${esc(w.label||w.text||WT[w.type].n)}<small>${esc(WT[w.type].n)}</small></button></li>`).join('')||'<li class="empty">No gauges yet</li>'}</ul></div>`}
+ else if(mode=='ring'){
+  S.innerHTML=`<div class="sec"><div class="coach">${icon('hand')}<span><b style="color:var(--ink)">Draw a zone</b><br>Drag across the LEDs. It fills in the direction you drag, and takes over any LEDs it crosses. Click a zone to select it, then use <b style="color:var(--ink)">Add</b> or <b style="color:var(--ink)">Remove</b> to reshape it.</span></div></div>
+  <div class="sec"><h3>Quick add</h3><div class="quick">
+   <button data-qz="rpm">${wicon('tach')}<span>Shift lights<small>Fills with RPM, flashes at the shift point</small></span></button>
+   <button data-qz="health">${wicon('bar')}<span>Health meter<small>Drains from green to red</small></span></button>
+   <button data-qz="lamp">${wicon('lamp')}<span>Warning lamp<small>Flashes for TC, ABS, hits…</small></span></button></div></div>
+  <div class="sec"><h3>Zones <span>${p.Zones.length}</span></h3><ul class="layers">${p.Zones.map((z,i)=>({z,i})).reverse().map(({z,i})=>`<li><button data-selz="${i}" aria-current="${i==selZ}"><span class="bar2" style="background:linear-gradient(90deg,${z.Colors.map(hex).join(',')}${z.Colors.length<2?','+hex(z.Colors[0]):''})"></span>${esc(z.Name)}<small>${z.Auto?'linked · ':''}${zl(z).length} LEDs</small></button></li>`).join('')||'<li class="empty">No zones yet</li>'}</ul></div>`}
+ else{
+  S.innerHTML=devicesPanel()}
+}
+
+function edgeInsp(){const p=P_(),L=EL_();if(!L)return`<div class="title"><div class="tag">${icon('effects')}</div><h2>Edge lights</h2></div><div class="sec"><div class="empty">${icon('effects')}Add an edge light to make the screen edges react to revs, braking, cars alongside, flags and more.</div><button class="pri" style="width:100%" id="addEdge">${icon('plus')}Add edge light</button></div>`;
+ const rpm=L.src=='rpm',lvl=!rpm&&L.kind=='level',trg=!rpm&&L.kind=='trigger',jmp=!rpm&&L.kind=='jump';
+ return`<div class="title"><div class="tag">${sideMini(L.sides)}</div><h2>${esc(L.name)}</h2><div class="grow"></div>${tog('el.on',L.on,'').replace('class="tog"','class="tog mini" aria-label="On/off"')}<button class="icon" id="dupEdge" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="icon" id="delEdge" title="Delete" aria-label="Delete">${icon('trash')}</button></div>
+ <div class="sec"><button class="pri" style="width:100%" id="prevFx">${icon('play')}Preview</button></div>
+ <div class="sec"><h3>Name & sides</h3>${F('Name',tx('el.name',L.name))}
+  <div class="sidepick" role="group" aria-label="Sides">${SIDES.map(sd=>`<button class="sp-${sd}" data-side="${sd}" aria-pressed="${L.sides.includes(sd)}" aria-label="${SIDEN[sd]} edge">${SIDEN[sd]}</button>`).join('')}<span>Screen</span></div>
+  <div class="g4" style="margin-top:8px"><button class="btn" data-sides="all">All</button><button class="btn" data-sides="top">Top</button><button class="btn" data-sides="lr">Sides</button><button class="btn" data-sides="bottom">Bottom</button></div></div>
+ <div class="sec"><h3>Driven by</h3>${seg('el.src',L.src,[['rpm','RPM / shift'],['prop','Data']])}
+  ${rpm?`<div style="margin-top:10px">${F('Starts at',rng('el.start',L.start,30,96,1,'% RPM'))}</div>`:`<div style="margin-top:10px">${pick('el.prop',L.prop)}</div><div style="margin-top:10px">${F('Reacts as',seg('el.kind',L.kind,[['level','Level'],['trigger','On / off'],['jump','Sudden jump']]),1)}</div>
+   ${lvl?F('Range',`<div class="g2">${nm('el.min',L.min)}${nm('el.max',L.max)}</div>`)+tog('el.invert',L.invert,'Invert (high value = dim)'):''}
+   ${trg?F('On above',nm('el.thr',L.thr))+F('Fade out',rng('el.hold',L.hold,0,2000,50,' ms')):''}
+   ${jmp?F('Jump of',nm('el.thr',L.thr))+F('Fade out',rng('el.hold',L.hold,100,2000,50,' ms'))+'<p class="p">Fires when the value rises by at least this much at once, e.g. damage taken.</p>':''}`}</div>
+ <div class="sec"><h3>Look</h3>${seg('el.style',L.style,[['glow','Glow'],['fill','Fill'],['segments','Segments']])}
+  <p class="p" style="margin:8px 0 10px">${L.style=='glow'?'Light bleeds in from the edge; brightness follows the value.':L.style=='fill'?'A line along the edge that grows with the value.':'Separate light segments along the edge, like a shift-light strip.'}</p>
+  ${L.style!='glow'?F('Fill from',seg('el.dir',L.dir,[['ends','Both ends'],['center','Centre'],['start','Left / bottom']]),1):''}
+  ${L.style=='segments'?F('Segments',rng('el.segments',L.segments,6,80,2,'')):''}
+  ${F(L.style=='glow'?'Depth':'Thickness',rng('el.size',L.size,10,100,1,''))}</div>
+ <div class="sec"><h3>Colour</h3>${seg('el.color',L.color,[['accent','Accent'],['custom','Custom'],['gradient','Gradient']])}
+  <div style="margin-top:10px">${L.color=='custom'?cp('el.custom',L.custom,0,'Colour'):L.color=='gradient'?grad('el.colors',L.colors)+`<p class="p" style="margin-top:6px">${L.style=='segments'?'First lit → last lit.':'Low → high value.'}</p>`:cp('th.accent',p.Dash.accent,0,'Accent (shared across the screen)')}</div>
+  <div style="margin-top:10px">${tog('el.flash',L.flash,rpm?'Flash shift colour at the shift point':'Blink while on')}</div>${rpm&&L.flash?cp('p.ShiftColor',p.ShiftColor,1,'Shift colour'):''}</div>
+ <div class="sec"><h3>LED ring</h3>${tog('el.ring',L.ring,'Mirror on the LED ring')}<p class="p">${jmp?'Sudden-jump lights can\'t be mirrored on the ring.':'Lights the same sides of the 60-LED ring, filling the same way. They appear in the Ring tab as linked zones.'}</p></div>`}
+function fxInsp(){if(selFx.startsWith('e:'))return edgeInsp();const p=P_(),fx=p.Dash.fx,o=p.Dash.fxo[selFx],k=selFx,n=FXL.find(x=>x[0]==k);let h='';
+ if(false){}
+ else if(k=='pop')h+=`<div class="sec"><h3>Strength</h3>${rng('fo.pop.amt',o.amt,5,80,1,'%')}</div>`;
+ else if(k=='neon')h+=`<div class="sec"><h3>Strength</h3>${rng('fo.neon.amt',o.amt,10,100,1,'%')}<p class="p">Glows in each gauge's own colour.</p></div>`;
+ else if(k=='lines')h+=`<div class="sec"><h3>Behaviour</h3>${F('Starts at',rng('fo.lines.start',o.start,0,250,5,' km/h'))}${F('Intensity',rng('fo.lines.amt',o.amt,10,100,1,'%'))}${F('Speed',rng('fo.lines.speed',o.speed,0,100,1,'%'))}</div>`;
+ else if(k=='scan')h+=`<div class="sec"><h3>Strength</h3>${rng('fo.scan.amt',o.amt,10,100,1,'%')}</div>`;
+ else if(k=='vig')h+=`<div class="sec"><h3>Strength</h3>${rng('fo.vig.amt',o.amt,10,100,1,'%')}</div>`;
+ else if(k=='boot')h+=`<div class="sec"><h3>Duration</h3>${rng('fo.boot.ms',o.ms,500,3000,100,' ms')}</div>`;
+ return`<div class="title"><div class="tag">${icon('effects')}</div><h2>${n[1]}</h2><div class="grow"></div>${tog('fx.'+k,fx[k],'').replace('class="tog"','class="tog mini" aria-label="On/off"')}</div>
+  <div class="sec"><button class="pri" style="width:100%" id="prevFx">${icon('play')}Preview ${n[1].toLowerCase()}</button>${fx[k]?'':'<p class="p" style="margin-top:8px">This effect is off. Previewing switches it on.</p>'}</div>${h}`}
+function renderInsp(){const I=$('#insp'),p=P_();
+ if(mode=='effects'){I.innerHTML=fxInsp();return}
+ if(mode=='screen'){const w=W_();
+  if(!w){const d=p.Dash,fx=d.fx,pgs=d.pages;
+   I.innerHTML=`<div class="title"><div class="tag">${icon('screen')}</div><h2>Screen</h2></div>
+   <div class="sec"><h3>Layouts</h3><button class="btn" style="width:100%" id="tplBtn">${icon('layout')}Browse layouts for ${esc(p.Game.split('|')[0])}</button></div>
+   <div class="sec"><h3>Page <span>${curPage+1} of ${pgs.length}</span></h3>${F('Name',tx('pg.name',PG_().name))}
+    <div class="g2"><button class="btn" id="dupPg">${icon('copy')}Duplicate</button><button class="btn" id="delPg" ${pgs.length<2?'disabled':''}>${icon('trash')}Delete</button></div>
+    <p class="p" style="margin-top:8px">Cycle pages from a Stream Deck or button box. See Devices.</p></div>
+   <div class="sec"><h3>Colours</h3><div class="g2">${cp('th.bg',d.bg,0,'Background')}${cp('th.panel',d.panel,0,'Cards')}${cp('th.text',d.text,0,'Text')}${cp('th.accent',d.accent,0,'Accent')}</div>
+    <div style="margin-top:10px">${F('Backdrop',seg('fx.bg',fx.bg,[['solid','Solid'],['gradient','Glow'],['carbon','Carbon'],['grid','Grid'],['hex','Hex'],['plate','Plate'],['grunge','Grunge']]),1)}</div></div>
+   <div class="sec"><h3>Effects</h3><p class="p" style="margin-bottom:10px">${[...(d.edges||[]).filter(e=>e.on).map(e=>e.name),...FXL.filter(([k])=>fx[k]).map(x=>x[1])].join(' · ')||'None on'}</p><button class="btn" style="width:100%" data-mode="effects">${icon('effects')}Edit effects</button></div>
+   <div class="sec"><h3>Type</h3>${F('Font',`<select data-b="th.font" data-re="1">${Object.keys(FONTS).map(f=>`<option ${f==d.font?'selected':''}>${f}</option>`).join('')}</select>`)}
+    <div style="font:800 40px/1 ${FONTS[d.font]};padding:6px 0 10px 92px;color:${esc(d.accent)}">4 · 212</div>${F('Speed',seg('th.units',d.units,[['kmh','km/h'],['mph','mph']]))}</div>
+   ${profSec()}`;return}
+  const T=WT[w.type],has=k=>T.f.includes(k);let h=`<div class="title"><div class="tag">${wicon(w.type)}</div><h2>${esc(T.n)}</h2><div class="grow"></div><button class="icon" id="dupW" title="Duplicate (Ctrl+D)" aria-label="Duplicate">${icon('copy')}</button><button class="icon" id="delW" title="Delete" aria-label="Delete">${icon('trash')}</button></div>`;
+  if(has('prop'))h+=`<div class="sec"><h3>Data</h3>${pick('w.prop',w.prop)}</div>`;
+  let dsp='';
+  if(has('text'))dsp+=F('Text',tx('w.text',w.text));
+  if(has('unit')&&w.type=='speed')dsp+=F('Units',seg('w.unit',w.unit||'auto',[['auto','Screen'],['kmh','km/h'],['mph','mph']]));
+  if(has('mode')&&w.type=='tyres')dsp+=F('Shows',seg('w.mode',w.mode,[['temp','Temp'],['pres','Pressure'],['wear','Wear']]));
+  if(has('mode')&&w.type=='laps')dsp+=F('Shows',seg('w.mode',w.mode,[['laps','Lap x / y'],['pos','Position']]));
+  if(has('names'))dsp+=F('Weapon names',tx('w.names',w.names))+'<p class="p">In slot order, separated by commas. Used when the game sends a slot number instead of a name.</p>';
+  if(has('h24'))dsp+=tog('w.h24',w.h24,'24-hour clock');
+  if(has('label'))dsp+=F('Label',tx('w.label',w.label));
+  if(has('fmt'))dsp+=F('Format',seg('w.fmt',w.fmt,[['number','123'],['time','1:23.4'],['delta','±0.1'],['percent','%']]));
+  if(has('dec'))dsp+=F('Decimals',seg('w.dec',w.dec,[[0,'0'],[1,'1'],[2,'2'],[3,'3']],'num'));
+  if(has('conv')&&(w.type!='tyres'||w.mode!='wear'))dsp+=F('Convert',`<select data-b="w.conv" data-re="1">${CONV_OPTS.filter(([k])=>w.type!='tyres'||['none','c_f','bar_psi','kpa_psi'].includes(k)).map(([k,l])=>`<option value="${k}" ${k==(w.conv||'none')?'selected':''}>${l}</option>`).join('')}</select>`);
+  if(has('unit')&&w.type=='value'&&(w.fmt||'number')=='number')dsp+=F('Unit',tx('w.unit',w.unit,(CONV[w.conv||'none']||['',''])[1]||'e.g. °C'));
+  if(has('max')&&w.type=='delta')dsp+=F('Full scale',`<div class="step">${nm('w.max',w.max)}<span class="p">sec</span></div>`);
+  if(has('min')&&w.type!='delta')dsp+=F('Range',`<div class="g2">${nm('w.min',w.min)}${nm('w.max',w.max)}</div>`);
+  if(has('red'))dsp+=F('Redline from',nm('w.red',w.red));
+  if(has('redLow'))dsp+=tog('w.redLow',!!w.redLow,'Red zone at the low end (fuel, health)');
+  if(has('div'))dsp+=F('Numbers',seg('w.div',w.div||1,[[1,'As is'],[10,'÷10'],[100,'÷100'],[1000,'÷1000']],'num'));
+  if(has('ticks'))dsp+=F('Big ticks',nm('w.ticks',w.ticks,1));
+  if(has('face'))dsp+=F('Face',seg('w.face',w.face||'dark',[['dark','Black'],['cream','Cream'],['glass','Glass'],['rust','Rust']]));
+  if(has('auto'))dsp+=tog('w.auto',!!w.auto,"Use the car's max RPM");
+  if(has('digital'))dsp+=tog('w.digital',!!w.digital,'Digital readout inside');
+  if(has('orient'))dsp+=F('Direction',seg('w.orient',w.orient,[['h','Horizontal'],['v','Vertical']]));
+  if(has('style'))dsp+=F('Style',seg('w.style',w.style,[['bar','Segments'],['gradient','Gradient'],['center','Both ends'],['arc','Arc']]));
+  if(has('segments')&&(w.style=='bar'||w.style=='center'))dsp+=F('Segments',nm('w.segments',w.segments,1));
+  if(has('start'))dsp+=F('Starts at',`<div class="step">${nm('w.start',w.start,1)}<span class="p">% RPM</span></div>`);
+  if(has('thr'))dsp+=F('Lights above',nm('w.thr',w.thr));
+  if(has('invert'))dsp+=tog('w.invert',w.invert,'Invert (damage → health)');
+  if(has('flash'))dsp+=tog('w.flash',w.flash,'Flash when on');
+  if(has('card'))dsp+=tog('w.card',w.card,'Card background');
+  if(dsp)h+=`<div class="sec"><h3>Display</h3>${dsp}</div>`;
+  if(has('color'))h+=`<div class="sec"><h3>Colour</h3>${cp('w.color',w.color||p.Dash.text,0,'Colour')}</div>`;
+  if(has('colors'))h+=`<div class="sec"><h3>Colours</h3>${has('cmode')?F('',seg('w.cmode',w.cmode,[['value','By value'],['position','Gradient']]),1):''}${grad('w.colors',w.colors||['#ffffff'])}</div>`;
+  h+=`<div class="sec"><h3>Position & size</h3><div class="g4">${['x','y','w','h'].map(k=>`<label>${nm('w.'+k,w[k],1)}${k.toUpperCase()}</label>`).join('')}</div>
+   <div class="g2" style="margin-top:8px"><button class="btn" data-z="front">${icon('front')}Bring forward</button><button class="btn" data-z="back">${icon('back')}Send back</button></div></div>`;
+  I.innerHTML=h}
+ else if(mode=='ring'){const z=Z_();
+  if(!z){I.innerHTML=`<div class="title"><div class="tag">${icon('ring')}</div><h2>Ring</h2></div>
+   <div class="sec"><h3>At the shift point</h3>${seg('p.ShiftFlash',p.ShiftFlash,[['all','Flash ring'],['zone','Flash zone'],['off','Nothing']])}<div style="margin-top:12px">${cp('p.ShiftColor',p.ShiftColor,1,'Flash colour')}</div>
+   <p class="p">Uses each car's shift point from SimHub's car settings.</p></div>
+   <div class="sec"><div class="empty">${icon('ring')}Select a zone, or drag across the LEDs to draw one.</div></div>${profSec()}`;return}
+  if(z.Auto){I.innerHTML=`<div class="title"><div class="tag">${icon('effects')}</div><h2>${esc(z.Name)}</h2></div><div class="sec"><p class="p">This zone mirrors an edge light from the screen. Change it in Effects, or switch off "Mirror on the LED ring" there.</p><button class="btn" style="width:100%;margin-top:10px" data-gofx="${esc(z.Auto)}">${icon('effects')}Edit in Effects</button></div>`;return}
+  const ty=[['rpm','Shift lights','tach'],['bar','Meter','bar'],['flag','Lamp','lamp']];
+  let h=`<div class="title"><div class="tag">${icon('ring')}</div><h2>${esc(z.Name)}</h2><div class="grow"></div><button class="icon" id="delZ" title="Delete" aria-label="Delete zone">${icon('trash')}</button></div>
+  <div class="sec"><h3>Type</h3><div class="types">${ty.map(([k,n,ic])=>`<button data-zt="${k}" aria-pressed="${z.Type==k}">${wicon(ic)}${n}</button>`).join('')}</div><div style="margin-top:10px">${F('Name',tx('z.Name',z.Name))}</div></div>`;
+  if(z.Type!='rpm')h+=`<div class="sec"><h3>Data</h3>${pick('z.Property',z.Property)}<div style="margin-top:10px">${z.Type=='bar'?F('Range',`<div class="g2">${nm('z.Min',z.Min)}${nm('z.Max',z.Max)}</div>`)+tog('z.Invert',z.Invert,'Invert (damage → health)'):F('Lights above',nm('z.Threshold',z.Threshold))+tog('z.Flash',z.Flash,'Flash when on')}</div></div>`;
+  else h+=`<div class="sec"><h3>Fill</h3>${F('Starts at',`<div class="step">${nm('z.BarStartPercent',z.BarStartPercent,1)}<span class="p">% RPM</span></div>`)}</div>`;
+  h+=`<div class="sec"><h3>Colour</h3>${z.Type=='flag'?cp('z.Colors.0',z.Colors[0],1,'Lamp colour'):F('',seg('z.ColorMode',z.ColorMode,[['position','Gradient along'],['value','By value']]),1)+grad('z.Colors',z.Colors,1)}
+   <div style="margin-top:12px">${cp('z.Background',z.Background||[0,0,0],1,'When unlit')}</div><p class="p">Black means see-through: zones underneath stay visible.</p></div>
+  <div class="sec"><h3>LEDs <span>${zl(z).length}</span></h3>${brushSeg()}<p class="p" style="margin-top:8px">${brushTip()}</p>
+   <div class="g2" style="margin-top:8px"><button class="btn" id="revZ">${icon('swap')}Flip fill direction</button><button class="btn" data-brush="new">${icon('plus')}New zone</button></div>
+   <div class="g2" style="margin-top:8px"><button class="btn" id="upZ">${icon('front')}Draw on top</button><button class="btn" id="dnZ">${icon('back')}Draw below</button></div></div>`;
+  I.innerHTML=h}
+ else{
+  I.innerHTML=`<div class="title"><div class="tag">${icon('device')}</div><h2>Device settings</h2></div>
+  <div class="sec"><h3>Ring alignment</h3><button class="${testPat?'pri':'btn'}" style="width:100%" id="testPat" ${LIVE?'':'disabled'}>${testPat?'Hide test pattern':'Show test pattern on the ring'}</button>
+   <div style="margin-top:12px">${F('Offset',`<div class="step"><button class="btn" data-off="-1" aria-label="Offset down">−</button>${nm('g.RingOffset',cfg.RingOffset,1)}<button class="btn" data-off="1" aria-label="Offset up">+</button></div>`)}${tog('g.RingReverse',cfg.RingReverse,'Reverse direction')}</div>${LIVE?'':'<p class="p">The test pattern works when Cluster Studio is open on the rig PC.</p>'}</div>
+  <div class="sec"><h3>Ring lighting</h3>${F(`Brightness`,`<input type="range" min="5" max="100" data-b="g.Brightness" data-t="num" value="${cfg.Brightness}">`)}${F('Flash speed',`<input type="range" min="2" max="16" data-b="g.FlashHz" data-t="num" value="${cfg.FlashHz}">`)}${F('No game',seg('g.IdleMode',cfg.IdleMode||'glow',[['glow','Glow'],['breathe','Breathe'],['off','Off']]))}${cfg.IdleMode=='off'?'':cp('g.IdleColor',cfg.IdleColor,1,'Idle colour')}${F('Ring sleeps',sleepSel('g.IdleOffMinutes',cfg.IdleOffMinutes))}${F('Fallback shift',`<div class="step">${nm('g.FallbackShiftPercent',cfg.FallbackShiftPercent,1)}<span class="p">% RPM</span></div>`)}</div>
+  <div class="sec"><h3>Cluster screen</h3><button class="pri" style="width:100%" id="launch" ${LIVE?'':'disabled'}>${icon('launch')}Open on the 8.8″ screen</button><p class="p" id="launchMsg" style="margin-top:8px">${LIVE?'Opens the cluster full-screen on the 1920×480 display.':'Available when Cluster Studio is open on the rig PC.'}</p>
+   <div style="margin-top:8px">${tog('g.AutoLaunchDash',cfg.AutoLaunchDash,'Open automatically with SimHub')}${F('Screen sleeps',sleepSel('g.ScreenSleepMinutes',cfg.ScreenSleepMinutes))}<p class="p">With no game running it shows a clock, then goes black after this long. It wakes when a game starts.</p>${''}</div></div>
+  <div class="sec"><h3>Ports</h3>${F('Game UDP',nm('g.CustomUdpPort',cfg.CustomUdpPort,1))}${F('Studio',nm('g.EditorPort',cfg.EditorPort,1))}</div>`}
+}
+function profSec(){const p=P_(),det=LIVE&&live&&live._Running?live._Game:'';const has=det&&p.Game.split('|').some(a=>a.trim().toLowerCase()==det.toLowerCase());
+ return`<div class="sec"><h3>Profile</h3>${F('Game name',tx('p.Game',p.Game))}<p class="p">Used when SimHub reports this game. Separate extra names with |.</p>
+ ${det?`<p class="p" style="margin-top:8px">SimHub reports <b style="color:var(--ink)">${esc(det)}</b> ${has?'<span class="lvtag">✓ matched</span>':`<button class="btn" data-adddet="1" style="margin-left:6px">Use for this profile</button>`}</p>`:''}
+ <div class="g2" style="margin-top:12px"><button class="btn" id="dupP">${icon('copy')}Duplicate</button><button class="btn" id="delP" ${cfg.Profiles.length<2?'disabled':''}>${icon('trash')}Delete</button></div></div>`}
+
+/* ---------- devices (live link, like L-Connect) ---------- */
+let logOpen=false,logTxt='';
+const SD=[['page-next','Next page'],['page-prev','Previous page'],['page?value=1','Page 1'],['brightness-up','Ring brighter'],['brightness-down','Ring dimmer'],['ring-toggle','Ring on / off'],['effects-toggle','Effects on / off']];
+const sdUrl=k=>`http://127.0.0.1:${location.port||cfg.EditorPort||34568}/api/action/${k}`;
+let dev=null,ringFx='normal',fxCol='#ffffff',fxT0=0,scrTest='',fxBusy=false,lastFx=0;
+const DEVSVG={ring:'<svg viewBox="0 0 34 24"><rect x="2" y="2" width="30" height="20" rx="5" fill="none" stroke="#ff3b30" stroke-width="2.5" stroke-dasharray="3 2"/><rect x="8" y="7" width="18" height="10" rx="2" fill="#2a3039"/></svg>',
+ scr:'<svg viewBox="0 0 34 24"><rect x="2" y="5" width="30" height="12" rx="2" fill="#2a3039" stroke="#8b95a4" stroke-width="1.5"/><rect x="6" y="9" width="8" height="4" fill="#30d158"/><path d="M13 21h8" stroke="#8b95a4" stroke-width="2"/></svg>',
+ sh:'<svg viewBox="0 0 34 24"><circle cx="17" cy="12" r="9" fill="none" stroke="#0a84ff" stroke-width="2.5"/><path d="M17 12l5-4" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>',
+ sd:'<svg viewBox="0 0 34 24"><rect x="3" y="2" width="28" height="20" rx="4" fill="#2a3039"/><rect x="7" y="6" width="6" height="5" rx="1" fill="#0a84ff"/><rect x="14" y="6" width="6" height="5" rx="1" fill="#ff3b30"/><rect x="21" y="6" width="6" height="5" rx="1" fill="#30d158"/><rect x="7" y="13" width="6" height="5" rx="1" fill="#ffd60a"/><rect x="14" y="13" width="6" height="5" rx="1" fill="#bf5af2"/><rect x="21" y="13" width="6" height="5" rx="1" fill="#8b95a4"/></svg>',
+ udp:'<svg viewBox="0 0 34 24"><path d="M5 12h6l3-7 5 14 3-7h7" fill="none" stroke="#bf5af2" stroke-width="2.5" stroke-linejoin="round"/></svg>'};
+function devCard(id,svg,title,st,sub,body){return`<div class="dev" data-s="${st}" id="dev-${id}"><header>${svg}<div><b>${title}</b><small><i></i>${esc(sub)}</small></div></header>${body||''}</div>`}
+// which dashboard SimHub's current game picks, with a one-click fix when it's the wrong one
+const sleepSel=(b,v)=>`<select data-b="${b}" data-t="num" data-re="1">${[[0,'Never'],[1,'After 1 min'],[5,'After 5 min'],[15,'After 15 min'],[30,'After 30 min'],[60,'After 1 hour']].map(([k,l])=>`<option value="${k}" ${k==(+v||0)?'selected':''}>${l}</option>`).join('')}</select>`;
+function gameMatch(d){const g=live&&live._Running?live._Game:'';if(!g)return`<p class="p" style="margin:0 0 8px">Start a game and its name shows here, with the profile it picks.</p>`;
+ const m=live._Matched,p=P_(),name=x=>esc(String(x||'').split('|')[0]);
+ return`<div class="kv"><span>SimHub reports</span><b>${esc(g)}</b><span>Dashboard</span><b style="color:${m&&!/^default$/i.test(m)?'var(--go)':'var(--amb)'}">${m?name(m)+(/^default$/i.test(m)?' (fallback)':''):'none matched'}</b></div>
+ ${m&&name(m)==name(p.Game)?'':`<div class="acts"><button class="btn" data-usefor="${esc(g)}">Use ${name(p.Game)} for ${esc(g)}</button></div>`}`}
+function devicesPanel(){
+ if(!LIVE)return`<div class="sec"><h3>Devices</h3><div class="coach">${icon('launch')}<span><b style="color:var(--ink)">Not connected to the rig</b><br>Open <b style="color:var(--ink)">Cluster Studio</b> from the Desktop or Start menu on the rig PC. It connects to the ring and screen through SimHub, the way L-Connect talks to its service.</span></div></div>
+  <div class="sec">${devCard('ring',DEVSVG.ring,'8.8″ LED ring','off','Offline')}${devCard('scr',DEVSVG.scr,'8.8″ display','off','Offline')}${devCard('sh',DEVSVG.sh,'SimHub','off','Offline')}</div>`;
+ const d=dev||{},r=d.ring||{},scr=(d.screens||[]).find(x=>x.cluster),u=d.udp||{};
+ const rs=!dev?'off':r.connected?'ok':'bad',rsub=!dev?'Checking…':r.connected?`Connected · ${r.fps} updates/s`:(r.error||'Not found');
+ const fx=[['normal','Live'],['identify','Identify'],['solid','Solid'],['chase','Chase'],['rainbow','Rainbow'],['breathe','Breathe']];
+ const tp=[['','Off'],['id','Identify'],['grid','Grid'],['bars','Bars'],['white','White']];
+ return`<div class="sec"><h3>Devices <span>${dev?'live':'…'}</span></h3>
+ ${devCard('ring',DEVSVG.ring,'8.8″ LED ring',rs,rsub,`<div class="kv"><span>USB</span><b>0416:8050 · 60 LEDs</b><span>Brightness</span><b>${cfg.Brightness}%</b></div>
+  <div class="fx">${fx.map(([k,l])=>`<button data-fx="${k}" aria-pressed="${ringFx==k}">${l}</button>`).join('')}</div>
+  ${ringFx=='solid'||ringFx=='breathe'||ringFx=='chase'?`<div style="margin-top:8px">${SW.map(c=>`<button class="swb" data-fxc="${c}" style="width:22px;height:22px;min-height:22px;border-radius:50%;padding:0;margin-right:4px;background:${c};border:2px solid ${c==fxCol?'#fff':'#ffffff22'}" aria-label="${c}"></button>`).join('')}</div>`:''}
+  <div class="acts"><button class="btn" data-dev="reconnect">Reconnect</button></div>
+  ${r.connected||!dev?'':`<p class="p" style="margin-top:8px;color:var(--amb)">${esc(r.error||'')}</p>`}
+  <div class="acts"><button class="btn" data-dev="log">${logOpen?'Hide log':'Show log'}</button></div>${logOpen?`<pre class="log">${esc(logTxt||'Loading…')}</pre>`:''}`)}
+ ${devCard('scr',DEVSVG.scr,'8.8″ display',scr?'ok':dev?'warn':'off',scr?`${scr.width}×${scr.height} · ${scr.name}`:dev?'Not detected: switch it to secondary-screen mode':'Checking…',
+  `<div class="kv"><span>Cluster window</span><b>${d.dashOpen?'Open':'Closed'}</b></div>
+  <div class="acts">${d.dashOpen?`<button class="btn" data-dev="close">Close cluster</button><button class="btn" data-dev="open">Reopen</button>`:`<button class="pri" data-dev="open">Open cluster</button>`}</div>
+  <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Test pattern</div><div class="fx">${tp.map(([k,l])=>`<button data-tp="${k}" aria-pressed="${scrTest==k}">${l}</button>`).join('')}</div>`)}
+ ${devCard('sh',DEVSVG.sh,'SimHub',dev?'ok':'off',dev?(d.game?`Game: ${d.game}`:'Running · no game'):'Checking…',`${gameMatch(d)}<div class="kv"><span>Plugin</span><b>v${esc(d.version||'?')}</b><span>Config</span><b title="${esc(d.config||'')}">${esc((d.config||'').split('\\').pop())}</b></div>`)}
+ ${devCard('sd',DEVSVG.sd,'Stream Deck & buttons','ok','Web requests',`<p class="p" style="margin:0 0 8px">Add a <b style="color:var(--ink)">Website</b> or web-request action on a Stream Deck key with one of these addresses. Tap Test to try one.</p>
+  <div class="acts2">${SD.map(([k,l])=>`<div class="sdrow"><span>${l}</span><button class="btn" data-sdtest="${k}">Test</button><button class="btn" data-copy="${esc(sdUrl(k))}" aria-label="Copy address">${icon('copy')}</button></div>`).join('')}</div>
+  <p class="p" style="margin-top:8px">With the built-in <b style="color:var(--ink)">Website</b> action, tick "GET request in background" so no browser opens.</p>`)}
+ ${devCard('udp',DEVSVG.udp,'Your game (UDP)',u.secondsAgo>=0&&u.secondsAgo<3?'ok':u.packets?'warn':'off',u.packets?(u.secondsAgo<3?`Receiving · ${u.packets} packets`:`Last packet ${u.secondsAgo}s ago`):`Listening on port ${u.port||cfg.CustomUdpPort}`,
+  `<div class="kv"><span>Values</span><b>${esc((u.keys||[]).join(', ')||'none yet')}</b></div>`)}
+ </div>`}
+async function pollStatus(){if(!LIVE)return;try{dev=await(await fetch('/api/status',{cache:'no-store'})).json()}catch(e){dev=null}if(mode=='device'&&!document.activeElement?.closest('#side'))renderSide();status()}
+function fxFrame(now){const t=Math.max(0,(now-fxT0)/1000),c=rgb(fxCol),f=[];
+ for(let i=0;i<60;i++){let v=[0,0,0];
+  if(ringFx=='identify')v=Math.floor(t*4)%2==0&&t<3?[255,255,255]:[0,0,0];
+  else if(ringFx=='solid')v=c;
+  else if(ringFx=='breathe'){const k=(Math.sin(t*3)+1)/2;v=c.map(x=>x*k)}
+  else if(ringFx=='chase'){const h=(t*30)%60,dd=(h-i+60)%60;v=dd<8?c.map(x=>x*(1-dd/8)):[0,0,0]}
+  else if(ringFx=='rainbow'){const hh=(((i/60+t*.25)%1+1)%1)*6,x=1-Math.abs(hh%2-1),seg=[[1,x,0],[x,1,0],[0,1,x],[0,x,1],[x,0,1],[1,0,x]][Math.floor(hh)%6];v=seg.map(q=>q*255)}
+  f.push(v.map(Math.round))}
+ if(ringFx=='identify'&&t>3){ringFx='normal';renderSide()}
+ return f}
+function pushFx(f){if(!LIVE||fxBusy)return;fxBusy=true;fetch('/api/ringraw',{method:'POST',body:JSON.stringify(f)}).catch(()=>{}).finally(()=>fxBusy=false)}
+function setScreenTest(m){scrTest=m;if(LIVE)fetch('/api/screentest',{method:'POST',body:m}).catch(()=>{})}
+
+/* ---------- test bench: hand-set values drive the editor + the real hardware ---------- */
+let src='demo',benchOpen=false,hitUntil=0;
+const man={_RpmPct:72,[P+'Gear']:3,[P+'SpeedKmh']:142,[P+'Throttle']:65,[P+'Brake']:0,[P+'FuelPercent']:58,[P+'CarDamagesMax']:22,[P+'TurboPercent']:40,[P+'Position']:3,'custom:health':78,'custom:armor':60,'custom:special':.5,'custom:ammo':24,'custom:kills':3,[P+'TCActive']:0,[P+'ABSActive']:0,[P+'PitLimiterOn']:0,[P+'Flag_Yellow']:0};
+const BENCH=[['_RpmPct','RPM',0,100,1,v=>v+'%'],[P+'Gear','Gear',-1,8,1,v=>v<0?'R':v==0?'N':v],[P+'SpeedKmh','Speed',0,350,1,v=>v],[P+'Throttle','Throttle',0,100,1,v=>v+'%'],[P+'Brake','Brake',0,100,1,v=>v+'%'],
+ [P+'FuelPercent','Fuel',0,100,1,v=>v+'%'],[P+'CarDamagesMax','Damage',0,100,1,v=>v+'%'],[P+'TurboPercent','Boost',0,100,1,v=>v+'%'],[P+'Position','Position',1,24,1,v=>'P'+v],
+ ['custom:health','Health',0,100,1,v=>v],['custom:armor','Armor',0,100,1,v=>v],['custom:special','Special',0,1,.01,v=>Math.round(v*100)+'%'],['custom:ammo','Ammo',0,60,1,v=>v]];
+const TOG=[[P+'TCActive','TC'],[P+'ABSActive','ABS'],[P+'PitLimiterOn','Pit limiter'],[P+'Flag_Yellow','Yellow flag']];
+function renderBench(){const b=$('#bench');b.hidden=!(src=='test'&&benchOpen);if(b.hidden)return;
+ b.innerHTML=`<h3>Test values <button class="icon" id="benchX" aria-label="Close test values">${icon('x')}</button></h3>
+ ${BENCH.map(([k,l,mn,mx,st,f])=>`<label class="sl">${l}<input type="range" min="${mn}" max="${mx}" step="${st}" data-man="${esc(k)}" value="${man[k]}"><b>${f(man[k])}</b></label>`).join('')}
+ <div class="tg">${TOG.map(([k,l])=>`<button data-mt="${esc(k)}" aria-pressed="${!!man[k]}">${l}</button>`).join('')}</div>
+ <button class="hit" id="hitBtn">Take a hit!</button><p class="p" style="margin-top:8px">RPM at ${cfg.FallbackShiftPercent}%+ triggers the shift flash. ${LIVE?'These values drive the real ring and screen.':''}</p>`}
+function manTel(now){const o=Object.assign(demo(now/1000),man),g=+man[P+'Gear'];o[P+'Gear']=g<0?'R':g==0?'N':String(g);o._Shift=man._RpmPct>=cfg.FallbackShiftPercent;o[P+'Rpms']=man._RpmPct*80;o[P+'MaxRpm']=8000;
+ o[P+'CurrentLapTime']=(now/1000)%100;o[P+'LastLapTime']=101.381;o[P+'BestLapTime']=100.902;o['PersistantTrackerPlugin.SessionBestLiveDeltaSeconds']=-.124;o[P+'Clutch']=0;o['custom:hit']=now<hitUntil?1:0;o[P+'CarDamagesAvg']=man[P+'CarDamagesMax']*.6;o[P+'Fuel']=man[P+'FuelPercent']*.6;return o}
+function renderSrc(){document.querySelectorAll('[data-src]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.src==src));$('#demoCtl').style.display=src=='demo'?'':'none';renderBench()}
+
+function renderPages(){const el=$('#pages');if(!el)return;const ps=P_().Dash.pages;el.hidden=mode!='screen';if(mode!='screen')return;
+ el.innerHTML=ps.map((g,i)=>`<button data-page="${i}" aria-pressed="${i==curPage}">${esc(g.name||'Page '+(i+1))}</button>`).join('')+`<button id="addPg" aria-label="Add page" title="Add page">${icon('plus')}</button>`}
+
+/* ---------- ring svg ---------- */
+let leds=[],glows=[];
+function buildRing(){const s=$('#ringsvg');let h=`<defs><linearGradient id="bz" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#262c35"/><stop offset=".5" stop-color="#14181e"/><stop offset="1" stop-color="#0c0e12"/></linearGradient><filter id="gw" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="10"/></filter></defs>
+ <rect x="1" y="1" width="${DW-2}" height="${DH-2}" rx="36" fill="url(#bz)" stroke="#3a424e" stroke-width="2"/><rect x="${PAD-8}" y="${PAD-8}" width="1936" height="496" rx="10" fill="#000" stroke="#000"/><g filter="url(#gw)">`;
+ const geo=i=>{const[x,y,hz]=ledPos(i),w=hz?64:22,hh=hz?22:64;return{x:x-w/2,y:y-hh/2,w,h:hh}};
+ for(let i=0;i<60;i++){const g=geo(i);h+=`<rect x="${g.x-5}" y="${g.y-5}" width="${g.w+10}" height="${g.h+10}" rx="9" opacity="0"/>`}
+ h+='</g><g id="leds">';for(let i=0;i<60;i++){const g=geo(i);h+=`<rect data-led="${i}" x="${g.x}" y="${g.y}" width="${g.w}" height="${g.h}" rx="6" fill="#1d222a" stroke="#ffffff12"/>`}
+ h+='</g><g id="zsel"></g>';s.innerHTML=h;leds=[...s.querySelectorAll('#leds rect')];glows=[...s.querySelectorAll('g[filter] rect')]}
+function paintRing(f){f.forEach((c,i)=>{const on=c[0]+c[1]+c[2]>24,hx=hex(c);leds[i].setAttribute('fill',on?hx:'#1d222a');glows[i].setAttribute('fill',hx);glows[i].setAttribute('opacity',on?.9:0)})}
+// outline LEDs. kind: sel (selected zone, dashed white) | new (red) | add (green) | cut (grey, crossed)
+function zoneMarks(list,kind){if(!list.length)return'';const st={sel:['none','#fff','8 6'],new:['#ff3b3033','#ff3b30',''],add:['#30d15833','#30d158',''],cut:['#00000088','#8b95a4','4 5']}[kind];let h='';
+ for(const i of list){const[x,y,hz]=ledPos(i),w=hz?78:36,hh=hz?36:78;h+=`<rect x="${x-w/2}" y="${y-hh/2}" width="${w}" height="${hh}" rx="10" fill="${st[0]}" stroke="${st[1]}" stroke-width="3" ${st[2]?`stroke-dasharray="${st[2]}"`:''} pointer-events="none"/>`;
+  if(kind=='cut')h+=`<path d="M${x-10} ${y-10}L${x+10} ${y+10}M${x+10} ${y-10}L${x-10} ${y+10}" stroke="#fff" stroke-width="3" pointer-events="none"/>`}
+ if(kind=='cut')return h;const[x0,y0]=ledPos(list[0]);return h+`<circle cx="${x0}" cy="${y0}" r="10" fill="#fff" stroke="#000" stroke-width="3" pointer-events="none"/>`}
+function markZone(){const g=$('#zsel'),z=Z_();g.innerHTML=mode=='ring'&&z?zoneMarks(zl(z),'sel'):''}
+/* ---------- ring editing: draw new zones, add / remove LEDs on the selected one ---------- */
+const BRUSH={new:['New zone','plus'],add:['Add LEDs','plus'],cut:['Remove LEDs','minus']};
+function brushNow(e){const z=Z_();if(!z||z.Auto)return'new';if(e&&e.altKey)return'cut';if(e&&e.shiftKey)return'add';return brush}
+function brushSeg(){return`<div class="segc" role="group" aria-label="Brush">${Object.entries(BRUSH).map(([k,[l]])=>`<button data-brush="${k}" aria-pressed="${brushNow()==k}">${l}</button>`).join('')}</div>`}
+function brushTip(){return{new:'Drag across the LEDs to draw another zone. Clicking a zone selects it.',add:'Click or drag over LEDs to add them to this zone. They are taken from any zone that had them.',cut:'Click or drag over this zone\'s LEDs to free them up.'}[brushNow()]+' Shortcuts: hold Shift to add, Alt to remove.'}
+function ringHint(){const b=brushNow();return b=='add'?'Adding LEDs to '+Z_().Name+'. Click or drag. Esc when done':b=='cut'?'Removing LEDs from '+Z_().Name+'. Click or drag. Esc when done':'Drag across the LEDs to draw a zone. Click a zone to select it'}
+// topmost zone on an LED
+const zoneAt=(p,i)=>{for(let k=p.Zones.length-1;k>=0;k--)if(zl(p.Zones[k]).includes(i))return k;return-1};
+// turn a range zone into an explicit LED list so single LEDs can be added or removed
+const toList=z=>{z.Leds=zl(z);z.Reverse=false;return z.Leds};
+// LEDs move to the zone being drawn. Lamps are overlays (they flash over everything), and linked edge-light zones are managed in Effects, so both keep theirs.
+function takeLeds(p,run,keep){const gone=[];for(const z of p.Zones){if(z===keep||z.Auto||z.Type=='flag')continue;const L=zl(z);if(!L.some(i=>run.includes(i)))continue;
+  z.Leds=L.filter(i=>!run.includes(i));z.Reverse=false;if(!z.Leds.length)gone.push(z)}
+ p.Zones=p.Zones.filter(z=>!gone.includes(z));return gone.map(z=>z.Name)}
+// contiguous run around the ring from the start LED, following the pointer's direction (wraps past the corner)
+function stroke(d,i){if(i==d.last)return;let step=((i-d.last+90)%60)-30;d.pos+=step;d.last=i;d.moved=true;const n=Math.min(59,Math.abs(d.pos)),s=Math.sign(d.pos)||1;d.run=Array.from({length:n+1},(_,k)=>(((d.a+s*k)%60)+60)%60)}
+
+/* ---------- canvas fit + floating toolbar ---------- */
+let scale=1;
+function fit(){const c=$('#canvas'),narrow=innerWidth<=1020,s=narrow?(c.clientWidth-20)/DW:Math.min((c.clientWidth-40)/DW,(c.clientHeight-170)/DH);scale=Math.max(.1,s);
+ $('#device').style.width=DW*scale+'px';$('#device').style.height=DH*scale+'px';$('#scaler').style.transform=`scale(${scale})`;placeTool()}
+function placeTool(){const t=$('#ftool'),w=mode=='screen'&&W_();if(!w||drag){t.classList.remove('on');return}
+ const c=$('#canvas').getBoundingClientRect(),d=$('#device').getBoundingClientRect(),x=d.left-c.left+(PAD+w.x+w.w/2)*scale,y=d.top-c.top+(PAD+w.y)*scale-10;
+ t.innerHTML=`<b>${esc(WT[w.type].n)}</b><button class="icon" data-z="front" title="Bring forward" aria-label="Bring forward">${icon('front')}</button><button class="icon" data-z="back" title="Send back" aria-label="Send back">${icon('back')}</button><button class="icon" id="dupW2" title="Duplicate" aria-label="Duplicate">${icon('copy')}</button><button class="icon" id="delW2" title="Delete" aria-label="Delete">${icon('trash')}</button>`;
+ t.style.left=Math.max(110,Math.min(c.width-110,x))+'px';t.style.top=Math.max(44,y)+'px';t.classList.add('on')}
+
+/* ---------- popovers & dialogs ---------- */
+let popEl=null;
+function closePop(){popEl&&popEl.remove();popEl=null}
+function openPop(anchor,html,cls=''){closePop();const p=document.createElement('div');p.className='pop '+cls;p.innerHTML=html;document.body.appendChild(p);const r=anchor.getBoundingClientRect();
+ let x=Math.min(r.left,innerWidth-p.offsetWidth-10),y=r.bottom+6;if(y+p.offsetHeight>innerHeight-10)y=Math.max(10,r.top-p.offsetHeight-6);p.style.left=Math.max(10,x)+'px';p.style.top=y+'px';popEl=p;return p}
+function openPicker(btn){const b=btn.dataset.pick,curV=getB(b);
+ const list=q=>DATA.map(([g,l])=>{const it=l.filter(([k,n])=>!q||n.toLowerCase().includes(q)||k.toLowerCase().includes(q));return it.length?`<h4>${g}</h4>`+it.map(([k,n])=>`<button data-pv="${esc(k)}" aria-current="${k==curV}"><span>${esc(n)}</span>${lv(k)||''}</button>`).join(''):''}).join('')||'<p class="empty">No match. Use a custom property below.</p>';
+ const p=openPop(btn,`<div class="q"><div>${icon('search')}<input placeholder="Search data…" aria-label="Search data"></div></div><div class="ls">${list('')}</div><div class="ft"><input placeholder="Custom SimHub property" value="${DATA.some(([,l])=>l.some(([k])=>k==curV))?'':esc(curV||'')}"><button class="btn" data-pv-custom="1">Use</button></div>`);
+ p.dataset.target=b;const q=p.querySelector('.q input');q.focus();q.addEventListener('input',()=>p.querySelector('.ls').innerHTML=list(q.value.trim().toLowerCase()));
+ q.addEventListener('keydown',e=>{if(e.key=='Enter'){const f=p.querySelector('[data-pv]');f&&f.click()}})}
+function openProfiles(btn){openPop(btn,`<div class="ls">${cfg.Profiles.map((p,i)=>`<button data-tab="${i}" aria-current="${i==cur}"><i style="background:${esc(p.Dash.accent)}"></i>${esc(p.Game.split('|')[0])}<small>${p.Dash.pages.length} page${p.Dash.pages.length>1?'s':''} · ${p.Zones.length} zones</small></button>`).join('')}</div><div class="ft"><button class="btn" style="flex:1" id="newp">${icon('plus')}New profile</button></div>`,'pmenu')}
+function dialog(title,body){const D=$('#dlg');D.innerHTML=`<div class="dh"><h2>${title}</h2><button class="icon" id="close" aria-label="Close">${icon('x')}</button></div><div class="db">${body}</div>`;D.showModal();return D}
+let tplGame=null;
+function openTemplates(forNew,game){const gk=game||tplGame||(GAMES.find(g=>g.g.split('|').some(a=>P_().Game.toLowerCase().includes(a.toLowerCase())))||{k:'all'}).k;tplGame=gk;
+ const list=TEMPLATES().filter(x=>gk=='all'||x.game==gk);
+ const D=dialog(forNew?'New profile':'Layouts',`<div class="segc tplf" role="group" style="margin-bottom:14px;flex-wrap:wrap">${[{k:'all',n:'All'},...GAMES].map(g=>`<button data-tplg="${g.k}" data-new="${forNew?1:''}" aria-pressed="${g.k==gk}">${esc(g.n)}</button>`).join('')}</div>
+ <p class="p" style="margin-bottom:14px">${forNew?'Pick a starting point for the new profile. Everything can be changed afterwards.':'Replaces this profile\'s screen and ring (Ctrl+Z undoes it).'}</p><div class="tpl">${list.map(x=>`<button data-tpl="${x.key}" data-new="${forNew?1:''}"><div class="th"><div></div></div><b>${esc(x.title)}</b><small>${esc(x.blurb)}</small><small class="tg">${esc(GAMES.find(g=>g.k==x.game).n)} · ${x.p.Dash.pages.length} page${x.p.Dash.pages.length>1?'s':''}</small></button>`).join('')}</div>`);
+ const t=demo(6.3);D.querySelectorAll('.tpl button').forEach(b=>{const x=list.find(q=>q.key==b.dataset.tpl),host=b.querySelector('.th>div'),s=b.querySelector('.th').clientWidth/1920;host.style.transform=`scale(${s})`;b.querySelector('.th').style.height=480*s+'px';buildDash(host,Object.assign({},x.p,{Dash:Object.assign({},x.p.Dash,{fx:Object.assign({},x.p.Dash.fx,{boot:false})})}),false,0)(t,true)})}
+function openIO(){dialog('Import / export',`<p class="p" style="margin-bottom:10px">${LIVE?'Back up or restore every profile.':'In planning mode, paste this over the contents of <b>LianLiRing.json</b> in your SimHub folder. Or open the Cluster Studio app on the rig to save directly.'}</p><textarea id="iojson" spellcheck="false" aria-label="Config JSON">${esc(JSON.stringify(cfg,null,2))}</textarea><p class="p" id="iomsg"></p>
+ <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="pri" id="copy">${icon('copy')}Copy</button><button class="btn" id="apply">Load pasted config</button><div class="grow"></div><button class="btn" id="reset">Reset all to presets</button></div>${LIVE?`<h3 style="margin:18px 0 8px;font-size:13px">Backups</h3><p class="p" style="margin-bottom:8px">SimHub keeps a copy of your setup from before each round of edits (one every 10 minutes, newest 30) and before every update.</p><div style="display:flex;gap:8px"><select id="bkSel" style="flex:1"><option>Loading…</option></select><button class="btn" id="bkRestore">Restore</button></div>`:''}`);
+ if(LIVE)fetch('/api/backups',{cache:'no-store'}).then(r=>r.json()).then(l=>{const s=$('#bkSel');if(s)s.innerHTML=l.length?l.map(b=>`<option value="${esc(b.name)}">${esc(b.name.replace('LianLiRing-','').replace('.json','').replace('_',' ').replace(/(\d\d)(\d\d)(\d\d)$/,'$1:$2:$3'))}</option>`).join(''):'<option value="">No backups yet</option>'}).catch(()=>{})}
+function openKeys(){dialog('Keyboard shortcuts',`<div class="keys">${[['Ctrl Z','Undo'],['Ctrl Shift Z','Redo'],['Ctrl S','Save'],['Delete','Remove the selected gauge or zone'],['Ctrl D','Duplicate gauge'],['Arrow keys','Nudge 10 px'],['Alt + arrows / drag','Fine moves, no snapping'],['Esc','Deselect'],['1 2 3 4','Screen · Ring · Effects · Devices'],['Space','Play / pause the demo lap'],['?','This list']].map(([k,v])=>`<span>${k.split(' ').map(x=>`<kbd>${x}</kbd>`).join(' ')}</span><span>${v}</span>`).join('')}</div>`)}
+
+/* ---------- live link ---------- */
+function allProps(c){const s=new Set([P+'Gear',P+'SpeedKmh',P+'Throttle',P+'Brake',P+'Clutch']);c.Profiles.forEach(p=>{(p.Dash.pages||[]).forEach(g=>g.widgets.forEach(w=>w.prop&&s.add(w.prop)));p.Zones.forEach(z=>z.Property&&s.add(z.Property))});DATA.forEach(([,l])=>l.forEach(([k])=>s.add(k)));return[...s]}
+function resubscribe(){if(!LIVE)return;const k=allProps(cfg).join(',');if(k==subKey&&es)return;subKey=k;es&&es.close();
+ es=new EventSource('/api/stream?p='+encodeURIComponent(k));es.onmessage=e=>{const was=live&&live._Running;live=JSON.parse(e.data);if(was!=live._Running){renderInsp();toast(live._Running?`${live._Game} detected`:'Game closed')}};es.onerror=()=>{live=null}}
+function previewBody(){if(testPat)return{Config:Object.assign({},cfg,{Profiles:[{Game:'cal',ShiftFlash:'off',ShiftColor:[0,0,0],Zones:[Z({Type:'flag',Start:1,Length:6,Property:'custom:cal',Colors:[[120,0,0]]}),Z({Type:'flag',Start:0,Length:1,Property:'custom:cal',Colors:[[255,255,255]]})]}]}),Profile:0};return{Config:cfg,Profile:cur,Page:curPage}}
+function pushPreview(){syncAuto();if(!LIVE)return;clearTimeout(pvT);pvT=setTimeout(()=>fetch('/api/preview',{method:'POST',body:JSON.stringify(previewBody())}).catch(()=>{}),90)}
+function pushSim(t){if(!LIVE||simBusy||(live&&live._Running))return;simBusy=true;fetch('/api/simtel',{method:'POST',body:JSON.stringify(testPat?{_RpmPct:0,_Shift:false,'custom:cal':1}:t)}).catch(()=>{}).finally(()=>simBusy=false)}
+function status(){const s=$('#status');
+ if(!LIVE){s.dataset.s='off';s.lastChild.textContent='Planning mode';s.title='Open the Cluster Studio app on the rig PC to edit the hardware live';return}
+ if(!live){s.dataset.s='off';s.lastChild.textContent='Connecting to SimHub…';return}
+ const ringBad=dev&&dev.ring&&!dev.ring.connected;s.dataset.s=ringBad?'off':live._Running?'game':'live';s.lastChild.textContent=(live._Running?`Live · ${live._Game}`:src=='test'?'Live · test bench':'Live · demo')+(ringBad?' · ring not connected':'');s.title=ringBad?(dev.ring.error||''):''}
+// Cluster Studio (the app) found a newer ClusterStudio zip in Downloads
+window.csUpdate=v=>{const b=$('#updBtn');if(!b||!v)return;b.hidden=false;b.textContent='Install update '+v;b.title='A newer Cluster Studio zip is in your Downloads folder. Installing keeps your setup and backs it up first.'};
+document.addEventListener('click',e=>{if(e.target.closest('#updBtn')&&window.chrome&&chrome.webview){$('#updBtn').textContent='Updating…';chrome.webview.postMessage('update')}});
+async function initLive(){if(!LOCAL)return;
+ let fix=false;try{const r=await fetch('/api/config',{cache:'no-store'});if(!r.ok)return;const c=await r.json();if(Array.isArray(c.Profiles)&&c.Profiles.length){const raw=JSON.stringify(c);cfg=norm(c);saved=raw;last=JSON.stringify(cfg);fix=true;hist=[];fut=[]}}catch(e){return}
+ // changes that never reached SimHub last time (window closed, SimHub restarted for an update): bring them back
+ let draft=null;try{if(localStorage.getItem('clusterstudio_dirty')=='1')draft=JSON.parse(localStorage.getItem('clusterstudio'))}catch(e){}
+ if(draft&&Array.isArray(draft.Profiles)&&draft.Profiles.length){cfg=norm(draft);last=JSON.stringify(cfg);setTimeout(()=>toast('Restored your unsaved changes'),600)}
+ LIVE=true;cur=0;$('#save').textContent='Saved';render();persist();setInterval(pushPreview,1500);setInterval(pollStatus,2000);pollStatus();toast('Connected to SimHub');
+ addEventListener('pagehide',()=>{if(navigator.sendBeacon){if(last!=saved)navigator.sendBeacon('/api/config',last);navigator.sendBeacon('/api/preview/stop','');navigator.sendBeacon('/api/screentest','')}})}
+// changes save to SimHub by themselves a moment after you make them
+async function autoSave(){if(!LIVE||saving||last==saved)return;saving=true;const b=$('#save'),body=last;b.textContent='Saving…';
+ try{const r=await fetch('/api/config',{method:'POST',body});if(!r.ok)throw 0;saved=body;b.textContent='Saved'}catch(e){b.textContent='Not saved';toast('Couldn\'t save. Is SimHub running? Retrying…');setTimeout(autoSave,3000)}
+ saving=false;persist()}
+async function save(){if(!LIVE){openIO();return}await autoSave();if(last==saved)toast('All changes are saved in SimHub')}
+
+/* ---------- main loop ---------- */
+function frame(now){let T=Tp;if(playing){T=(now-T0)/1000;Tp=T;$('#scrub').value=Math.round((T%24)*10)}
+ const useLive=LIVE&&live&&live._Running;let t=useLive?live:src=='test'?manTel(now):demo(T);if(prevFx&&now-prevFx.t0<4500)t=fxPreviewTel(t,now-prevFx.t0);else prevFx=null;const fl=Math.floor(now*cfg.FlashHz*2/1000)%2==0;
+ dashUp(t,fl);
+ if(ringFx!='normal'){const f=fxFrame(now);paintRing(f);if(now-lastFx>40){lastFx=now;pushFx(f)}}
+ else paintRing(testPat?ringFrame(cfg,previewBody().Config.Profiles[0],{'custom:cal':1},fl):ringFrame(cfg,P_(),t,fl));
+ const stx=useLive?'<span class="lv">● Live game telemetry</span>':src=='test'?`<button class="btn" id="benchBtn" style="min-height:30px">${benchOpen?'Hide values':'Adjust values'}</button>`:`Demo lap · ${fmt({fmt:'time'},(T%24)*4.21)}`;if(stx!=lastStx){lastStx=stx;$('#simtxt').innerHTML=stx}
+ if(now-lastSim>50){lastSim=now;pushSim(t);status()}requestAnimationFrame(frame)}
+
+/* ---------- canvas interaction ---------- */
+const toLocal=e=>{const r=$('#device').getBoundingClientRect();return[(e.clientX-r.left)/scale-PAD,(e.clientY-r.top)/scale-PAD]};
+let drag=null;
+function snap(w,alt){const g=[];if(alt)return g;const others=WS_().filter(o=>o!==w);
+ const xs=[0,960,1920],ys=[0,240,480];others.forEach(o=>{xs.push(o.x,o.x+o.w/2,o.x+o.w);ys.push(o.y,o.y+o.h/2,o.y+o.h)});
+ const best=(c,arr,edges)=>{let m=null;for(const e of edges)for(const a of arr){const d=a-(c+e);if(Math.abs(d)<=12&&(!m||Math.abs(d)<Math.abs(m.d)))m={d,a}}return m};
+ const mx=best(w.x,xs,[0,w.w/2,w.w]);if(mx){w.x+=mx.d;g.push(`<i style="left:${mx.a-1}px;top:0;width:2px;height:480px"></i>`)}
+ const my=best(w.y,ys,[0,w.h/2,w.h]);if(my){w.y+=my.d;g.push(`<i style="top:${my.a-1}px;left:0;height:2px;width:1920px"></i>`)}return g}
+$('#device').addEventListener('pointerdown',e=>{closePop();
+ if(mode=='screen'){const el=e.target.closest('.w');if(!el){if(e.target.closest('#screen')){selW=null;render()}return}
+  if(selW!=el.dataset.id){selW=el.dataset.id;rebuildDash();renderSide();renderInsp()}
+  const w=W_(),[x,y]=toLocal(e);drag={w,rz:!!e.target.closest('.rz'),x,y,o:{x:w.x,y:w.y,w:w.w,h:w.h}};$('#device').setPointerCapture(e.pointerId);placeTool();e.preventDefault()}
+ else if(mode=='ring'){const l=e.target.closest('[data-led]');if(!l)return;const i=+l.dataset.led;drag={a:i,last:i,pos:0,run:[i],moved:false,br:brushNow(e)};$('#zsel').innerHTML=zoneMarks([i],drag.br);e.preventDefault()}});
+$('#device').addEventListener('pointermove',e=>{if(!drag)return;
+ if(mode=='screen'){const[x,y]=toLocal(e),d=drag,w=d.w,dx=x-d.x,dy=y-d.y,r=v=>e.altKey?Math.round(v):Math.round(v/2)*2;let g=[];
+  if(d.rz){w.w=Math.max(40,Math.min(1920-w.x,r(d.o.w+dx)));w.h=Math.max(30,Math.min(480-w.y,r(d.o.h+dy)));rebuildDash()}
+  else{w.x=r(d.o.x+dx);w.y=r(d.o.y+dy);g=snap(w,e.altKey);w.x=Math.max(0,Math.min(1920-w.w,w.x));w.y=Math.max(0,Math.min(480-w.h,w.y));const el=$(`.w[data-id="${CSS.escape(w.id)}"]`);if(el){el.style.left=w.x+'px';el.style.top=w.y+'px'}}
+  $('#guides').innerHTML=g.join('')}
+ else{const l=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-led]');if(l)stroke(drag,+l.dataset.led);const z=Z_();
+  $('#zsel').innerHTML=(drag.br!='new'&&z?zoneMarks(zl(z).filter(i=>!(drag.br=='cut'&&drag.run.includes(i))),'sel'):'')+zoneMarks(drag.br=='cut'&&z?drag.run.filter(i=>zl(z).includes(i)):drag.run,drag.br)}});
+$('#device').addEventListener('pointerup',()=>{if(!drag)return;const d=drag;drag=null;$('#guides').innerHTML='';
+ if(mode=='screen'){commit();renderInsp();placeTool();return}
+ ringEdit(d)});
+function ringEdit(d){const p=P_(),sel=Z_(),run=d.run,done=()=>{commit();render()};
+ if(d.br=='new'){
+  if(!d.moved){const k=zoneAt(p,d.a);selZ=k;if(k<0)brush='new';render();return}   // click: select whatever is there
+  const z=Z({Name:'Zone '+(p.Zones.length+1),Leds:run.slice(),Property:P+'SpeedKmh',Max:250,Colors:[[10,132,255]]});
+  const gone=takeLeds(p,run,null);p.Zones.push(z);selZ=p.Zones.length-1;done();
+  toast(gone.length?`Zone added. Replaced ${gone.join(', ')}`:'Zone added. Pick its data on the right');return}
+ if(!sel)return;
+ if(d.br=='add'){
+  const L=toList(sel),add=run.filter(i=>!L.includes(i));if(!add.length)return markZone();
+  const gone=takeLeds(p,add,sel);sel.Leds=L.concat(add);selZ=p.Zones.indexOf(sel);done();if(gone.length)toast('Removed '+gone.join(', ')+' (no LEDs left)');return}
+ if(d.br=='cut'){
+  const L=zl(sel);if(!d.moved&&!L.includes(d.a)){const k=zoneAt(p,d.a);if(k>=0){selZ=k;render()}else markZone();return}   // click outside the zone: select that one instead
+  const left=L.filter(i=>!run.includes(i));if(left.length==L.length)return markZone();
+  if(!left.length){p.Zones.splice(selZ,1);selZ=-1;brush='new';done();toast(sel.Name+' removed (no LEDs left) · Ctrl+Z to undo');return}
+  sel.Leds=left;sel.Reverse=false;done()}}
+// drag gauges in from the library
+document.addEventListener('dragstart',e=>{const b=e.target.closest&&e.target.closest('[data-add]');if(b){e.dataTransfer.setData('text/plain',b.dataset.add);e.dataTransfer.effectAllowed='copy'}});
+$('#canvas').addEventListener('dragover',e=>{if(mode=='screen'){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
+$('#canvas').addEventListener('drop',e=>{const t=e.dataTransfer.getData('text/plain');if(!WT[t]||mode!='screen')return;e.preventDefault();const[x,y]=toLocal(e);addW(t,x,y)});
+function addW(t,cx,cy){const w=Wg(t,0,0,WT[t].def.w,WT[t].def.h);w.w=Math.min(w.w,1920);w.h=Math.min(w.h,480);
+ w.x=Math.round(Math.max(0,Math.min(1920-w.w,(cx??960)-w.w/2)));w.y=Math.round(Math.max(0,Math.min(480-w.h,(cy??240)-w.h/2)));WS_().push(w);selW=w.id;commit();render();toast(WT[t].n+' added')}
+
+/* ---------- events ---------- */
+function act(e){const b=e.target.closest('button');if(!b)return;const d=b.dataset,p=P_();
+ if(d.src){src=d.src;benchOpen=src=='test';renderSrc();return}
+ if(b.id=='benchBtn'){benchOpen=!benchOpen;lastStx='';renderBench();return}
+ if(b.id=='benchX'){benchOpen=false;lastStx='';renderBench();return}
+ if(d.mt){man[d.mt]=man[d.mt]?0:1;b.setAttribute('aria-pressed',!!man[d.mt]);return}
+ if(b.id=='hitBtn'){hitUntil=performance.now()+700;return}
+ if(d.fx){ringFx=d.fx;fxT0=performance.now();if(ringFx!='normal'&&testPat){testPat=false;pushPreview()}renderSide();if(mode=='device')renderInsp();return}
+ if(d.fxc){fxCol=d.fxc;renderSide();return}
+ if(d.tp!=null){setScreenTest(d.tp);renderSide();return}
+ if(d.dev=='log'){logOpen=!logOpen;if(logOpen&&LIVE)fetch('/api/log').then(r=>r.json()).then(l=>{logTxt=l.join('\n');renderSide()}).catch(()=>{});renderSide();return}
+ if(d.sdtest){if(!LIVE){toast('Connect on the rig to test');return}fetch('/api/action/'+d.sdtest).then(r=>r.json()).then(r=>{toast(r.ok?`${d.sdtest.split('?')[0]} → page ${r.page}, ring ${r.brightness}%${r.ringOff?' (off)':''}`:r.error);pushPreview()}).catch(()=>toast('Could not reach SimHub'));return}
+ if(d.copy){navigator.clipboard.writeText(d.copy).then(()=>toast('Address copied'),()=>toast(d.copy));return}
+ if(d.dev){const m={reconnect:'/api/ringreconnect',open:'/api/launch',close:'/api/closedash'}[d.dev];fetch(m,{method:'POST',body:''}).then(r=>r.json()).then(r=>{toast(r.message||(d.dev=='reconnect'?'Reconnecting the ring…':'Done'));setTimeout(pollStatus,600)}).catch(()=>toast('Could not reach SimHub'));return}
+ if(d.b!=null&&d.v!=null){setB(d.b,conv(b,d.v));commit();after(true);return}
+ if(d.fxsel){selFx=d.fxsel;renderSide();renderInsp();return}
+ if(b.id=='addEdge'){openPop(b,`<div class="ls"><h4>Add edge light</h4>${EDGE_PRESETS.map(([k,n,dsc])=>`<button data-epre="${k}"><span style="display:grid;text-align:left"><b style="font-weight:600">${n}</b><small>${dsc}</small></span></button>`).join('')}</div>`,'epop');return}
+ if(d.epre){const D=P_().Dash;ensureEdges(D);D.edges.push(edgePreset(d.epre));selFx='e:'+(D.edges.length-1);closePop();commit();rebuildDash();renderSide();renderInsp();toast('Edge light added');return}
+ if(b.id=='dupEdge'){const D=P_().Dash,i=EI(),n=JSON.parse(JSON.stringify(D.edges[i]));n.id='e'+Date.now().toString(36);n.name+=' copy';D.edges.splice(i+1,0,n);selFx='e:'+(i+1);commit();after(true);return}
+ if(b.id=='delEdge'){const D=P_().Dash,i=EI();const n=D.edges[i].name;D.edges.splice(i,1);selFx=D.edges.length?'e:'+Math.max(0,i-1):'pop';commit();after(true);toast(n+' deleted · Ctrl+Z to undo');return}
+ if(d.side){const L=EL_(),i=L.sides.indexOf(d.side);if(i>=0)L.sides.splice(i,1);else L.sides.push(d.side);L.sides.sort((x,y)=>SIDES.indexOf(x)-SIDES.indexOf(y));commit();after(true);return}
+ if(d.sides){EL_().sides={all:SIDES.slice(),top:['top'],lr:['right','left'],bottom:['bottom']}[d.sides];commit();after(true);return}
+ if(d.gofx){mode='effects';const i=P_().Dash.edges.findIndex(e=>e.id==d.gofx);selFx='e:'+Math.max(0,i);render();return}
+ if(b.id=='prevFx'){if(selFx.startsWith('e:')){const L=EL_();if(L&&!L.on){L.on=true;commit()}}else{const fx=P_().Dash.fx;if(!fx[selFx]){fx[selFx]=true;commit()}}prevFx={k:selFx,t0:performance.now()};rebuildDash();renderSide();renderInsp();return}
+ if(d.mode){mode=d.mode;if(mode!='device'){if(testPat){testPat=false;pushPreview()}ringFx='normal';if(scrTest)setScreenTest('')}render();return}
+ if(d.pick){openPicker(b);return}
+ if(d.cp){popEl&&popEl.classList.contains('cpop')&&popEl.dataset.target==d.cp?closePop():openColor(b);return}
+ if(d.page!=null){curPage=+d.page;selW=null;render();pushPreview();return}
+ if(b.id=='addPg'){P_().Dash.pages.push(pg('Page '+(P_().Dash.pages.length+1),[]));curPage=P_().Dash.pages.length-1;selW=null;commit();render();toast('Page added');return}
+ if(b.id=='dupPg'){const ps=P_().Dash.pages,c=JSON.parse(JSON.stringify(PG_()));c.name+=' copy';c.widgets.forEach(w=>w.id='w'+Date.now().toString(36)+(wid++));ps.splice(curPage+1,0,c);curPage++;commit();render();toast('Page duplicated');return}
+ if(b.id=='delPg'){const ps=P_().Dash.pages;if(ps.length>1){ps.splice(curPage,1);curPage=Math.max(0,curPage-1);selW=null;commit();render();toast('Page deleted · Ctrl+Z to undo')}return}
+ if(d.pv!=null||d.pvCustom){const pop=b.closest('.pop'),v=d.pvCustom?pop.querySelector('.ft input').value.trim():d.pv;if(!v)return;setB(pop.dataset.target,v);closePop();commit();after(true);return}
+ if(d.tab!=null){cur=+d.tab;curPage=0;selW=null;selZ=-1;closePop();render();pushPreview();return}
+ const id=b.id;
+ if(id=='profBtn'){popEl&&popEl.classList.contains('pmenu')?closePop():openProfiles(b);return}
+ if(id=='newp'){closePop();openTemplates(true);return}
+ if(d.add){addW(d.add);return}
+ if(d.selw){selW=d.selw;render();return}
+ if(d.selz!=null){selZ=+d.selz;if(!Z_()||Z_().Auto)brush='new';render();return}
+ if(d.tplg){openTemplates(!!d.new,d.tplg);return}
+ if(d.tpl){const x=TEMPLATES().find(q=>q.key==d.tpl);curPage=0;if(d.new){cfg.Profiles.push(JSON.parse(JSON.stringify(x.p)));cur=cfg.Profiles.length-1}else cfg.Profiles[cur]=Object.assign(JSON.parse(JSON.stringify(x.p)),{Game:p.Game});selW=null;selZ=-1;cfg.Profiles.forEach(q=>q.Dash&&ensureEdges(q.Dash));$('#dlg').close();commit();render();toast(x.title+' layout loaded');return}
+ if(id=='tplBtn'){openTemplates(false);return}
+ if(d.z){const a=WS_(),w=W_(),i=a.indexOf(w);if(d.z=='front'&&i<a.length-1)[a[i],a[i+1]]=[a[i+1],a[i]];if(d.z=='back'&&i>0)[a[i],a[i-1]]=[a[i-1],a[i]];commit();render();return}
+ if(id=='dupW'||id=='dupW2'){const w=W_();if(!w)return;const n=Object.assign(JSON.parse(JSON.stringify(w)),{id:'w'+Date.now().toString(36)+(wid++),x:Math.min(1920-w.w,w.x+30),y:Math.min(480-w.h,w.y+30)});WS_().push(n);selW=n.id;commit();render();toast('Duplicated');return}
+ if(id=='delW'||id=='delW2'){const a=WS_();a.splice(a.indexOf(W_()),1);selW=null;commit();render();toast('Deleted · Ctrl+Z to undo');return}
+ if(d.gadd){const arr=getB(d.gadd);arr.push(d.rgb?[...arr[arr.length-1]]:arr[arr.length-1]);commit();after(true);return}
+ if(d.gdel){getB(d.gdel).pop();commit();after(true);return}
+ if(d.zt){const z=Z_();z.Type=d.zt;if(d.zt=='flag'){z.Colors=[z.Colors[0]];if(!z.Property)z.Property=P+'TCActive'}if(d.zt=='rpm')z.Colors=[G,Y,R];commit();after(true);return}
+ if(d.usefor){const al=p.Game.split('|');if(!al.some(a=>a.toLowerCase()==d.usefor.toLowerCase()))p.Game=al.concat(d.usefor).join('|');commit();render();save();toast(`${p.Game.split('|')[0]} now loads for ${d.usefor}`);return}
+ if(d.brush){brush=d.brush;render();return}
+ if(id=='revZ'){const z=Z_();if(z){z.Leds=zl(z).reverse();z.Reverse=false;commit();render()}return}
+ if(id=='delZ'){p.Zones.splice(selZ,1);selZ=-1;brush='new';commit();render();toast('Zone deleted · Ctrl+Z to undo');return}
+ if(id=='upZ'||id=='dnZ'){const z=p.Zones,j=id=='upZ'?selZ+1:selZ-1;if(j>=0&&j<z.length){[z[selZ],z[j]]=[z[j],z[selZ]];selZ=j;commit();render()}return}
+ if(d.qz){const q={rpm:rpmZ(),health:Z({Name:'Health',Start:54,Length:6,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G]}),lamp:Z({Name:'Warning',Type:'flag',Start:24,Length:6,Property:P+'TCActive',Colors:[[255,214,10]],Flash:true})}[d.qz];p.Zones.push(q);selZ=p.Zones.length-1;commit();render();toast(q.Name+' added');return}
+ if(id=='dupP'){cfg.Profiles.splice(cur+1,0,Object.assign(JSON.parse(JSON.stringify(p)),{Game:p.Game.split('|')[0]+' copy'}));cur++;commit();render();toast('Profile duplicated');return}
+ if(id=='delP'){if(cfg.Profiles.length>1){const n=p.Game.split('|')[0];cfg.Profiles.splice(cur,1);cur=Math.max(0,cur-1);commit();render();toast(n+' deleted · Ctrl+Z to undo')}return}
+ if(d.adddet){p.Game=p.Game+'|'+live._Game;commit();after(true);toast('Added '+live._Game);return}
+ if(d.off){cfg.RingOffset+=+d.off;commit();after(true);return}
+ if(id=='testPat'){testPat=!testPat;if(testPat)ringFx='normal';pushPreview();renderInsp();renderSide();return}
+ if(id=='launch'){$('#launchMsg').textContent='Opening…';fetch('/api/launch',{method:'POST',body:''}).then(r=>r.json()).then(r=>$('#launchMsg').textContent=r.message).catch(()=>$('#launchMsg').textContent='Could not reach SimHub.');return}
+ if(id=='play'){togglePlay();return}
+ if(id=='undo'){undo();return}if(id=='redo'){redo();return}if(id=='save'){save();return}if(id=='io'){openIO();return}if(id=='help'){openKeys();return}
+ if(id=='close'){$('#dlg').close();return}
+ if(id=='copy'){const ta=$('#iojson');navigator.clipboard.writeText(ta.value).then(()=>toast('Copied'),()=>{ta.select();toast('Press Ctrl+C to copy')});return}
+ if(id=='bkRestore'){const n=$('#bkSel').value;if(!n)return;fetch('/api/backup?name='+encodeURIComponent(n),{cache:'no-store'}).then(r=>r.json()).then(c=>{if(!Array.isArray(c.Profiles))throw 0;cfg=norm(c);cur=0;commit();render();$('#dlg').close();toast('Backup restored (Ctrl+Z undoes it)')}).catch(()=>toast('Couldn\'t read that backup'));return}
+ if(id=='apply'){try{const c=JSON.parse($('#iojson').value);if(!Array.isArray(c.Profiles))throw 0;cfg=norm(c);cur=0;commit();render();$('#dlg').close();toast('Config loaded')}catch(er){$('#iomsg').textContent='That isn’t a valid config: it needs a "Profiles" list.'}return}
+ if(id=='reset'){cfg=norm(fresh());cur=0;commit();render();$('#dlg').close();toast('Reset to presets · Ctrl+Z to undo')}
+}
+function fxPreviewTel(t,ms){const o=Object.assign({},t),s=ms/1000,k=prevFx.k;
+ if(k.startsWith('e:')){const L=(P_().Dash.edges||[])[+k.slice(2)];if(!L)return o;
+  if(L.src=='rpm'){const r=Math.min(1,s/2.4);o._RpmPct=50+50*r;o._Shift=r>=.97}
+  else if(L.kind=='level'){o[L.prop]=L.min+(L.max-L.min)*Math.abs(Math.sin(s*1.2))}
+  else if(L.kind=='trigger'){o[L.prop]=(s%1.4)<.8?L.thr+1:L.thr-1}
+  else{o[L.prop]=Math.floor(s/1.1)*(Number(L.thr)+1)}
+  return o}
+ if(k=='edge'){const r=Math.min(1,s/2.2);o._RpmPct=55+45*r;o._Shift=r>=.97}
+ if(k=='brake')o[P+'Brake']=Math.abs(Math.sin(s*1.4))*100;
+ if(k=='hit')o['custom:hit']=(s%1.5)<.15?1:0;
+ if(k=='lines')o[P+'SpeedKmh']=Math.min(330,60+s*120);
+ if(k=='pop')o[P+'Gear']=String(1+Math.floor(s/.6)%6);
+ return o}
+function togglePlay(){playing=!playing;if(playing)T0=performance.now()-Tp*1000;$('#play').innerHTML=icon(playing?'pause':'play')}
+document.addEventListener('click',e=>{if(popEl&&!popEl.contains(e.target)&&!e.target.closest('[data-pick],#profBtn,[data-cp]'))closePop();if(popEl&&popEl.classList.contains('cpop')&&popEl.contains(e.target))return;act(e)});
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.id=='scrub'){playing=false;$('#play').innerHTML=icon('play');Tp=t.value/10;return}
+ if(t.dataset.man){man[t.dataset.man]=+t.value;const f=BENCH.find(x=>x[0]==t.dataset.man);t.nextElementSibling.textContent=f[5](+t.value);return}
+ if(t.type=='range'&&t.nextElementSibling&&t.nextElementSibling.dataset.suf!=null)t.nextElementSibling.textContent=t.value+t.nextElementSibling.dataset.suf;
+ if(t.dataset.b){setB(t.dataset.b,conv(t,t.type=='checkbox'?t.checked:t.value));after(!!t.dataset.re||t.tagName=='SELECT')}});
+document.addEventListener('change',e=>{if(e.target.dataset.b){commit();if(e.target.type=='color'||e.target.type=='number')renderInsp()}});
+document.addEventListener('mouseover',e=>{const b=e.target.closest&&e.target.closest('[data-selw]');const id=b?b.dataset.selw:null;if(id!=hovW){document.querySelectorAll('.w.hov').forEach(x=>x.classList.remove('hov'));hovW=id;if(id)$(`.w[data-id="${CSS.escape(id)}"]`)?.classList.add('hov')}});
+document.addEventListener('keydown',e=>{
+ if(e.key=='Escape'&&popEl){closePop();return}
+ const k=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey,typing=/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)||$('#dlg').open;
+ if(mod&&k=='s'){e.preventDefault();save();return}
+ if(typing)return;
+ if(mod&&k=='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+ if(mod&&k=='y'){e.preventDefault();redo();return}
+ if(e.key=='?'){openKeys();return}
+ if(['1','2','3','4'].includes(e.key)&&!mod){document.querySelector(`[data-mode=${['screen','ring','effects','device'][+e.key-1]}]`).click();return}
+ if(e.key==' '){e.preventDefault();togglePlay();return}
+ if(e.key=='Escape'&&mode=='ring'&&brush!='new'){brush='new';render();return}
+ if(e.key=='Escape'){selW=null;selZ=-1;render();return}
+ if(mode=='ring'&&(e.key=='Delete'||e.key=='Backspace')&&Z_()){$('#delZ').click();return}
+ const w=mode=='screen'&&W_();if(!w)return;
+ if(e.key=='Delete'||e.key=='Backspace'){e.preventDefault();$('#delW').click()}
+ else if(mod&&k=='d'){e.preventDefault();$('#dupW').click()}
+ else if(e.key.startsWith('Arrow')){e.preventDefault();const s=e.altKey?1:10,m={ArrowLeft:['x',-s],ArrowRight:['x',s],ArrowUp:['y',-s],ArrowDown:['y',s]}[e.key];w[m[0]]=Math.max(0,Math.min(m[0]=='x'?1920-w.w:480-w.h,w[m[0]]+m[1]));rebuildDash();commit();renderInsp()}});
+
+function boot(){
+ try{cfg=JSON.parse(localStorage.getItem('clusterstudio'))}catch(e){}
+ cfg=norm(cfg&&cfg.Profiles?cfg:fresh());last=saved=JSON.stringify(cfg);
+ $('#undo').innerHTML=icon('undo');$('#redo').innerHTML=icon('redo');$('#io').innerHTML=icon('io');$('#help').innerHTML=icon('keys');$('#play').innerHTML=icon('pause');
+ buildRing();render();persist();renderSrc();T0=performance.now();requestAnimationFrame(frame);
+ new ResizeObserver(fit).observe($('#canvas'));initLive()}
+
+/* ---------- kiosk: the cluster on the 8.8" screen ---------- */
+async function kiosk(){
+ document.body.className='kiosk';const host=$('#kscreen');let kc=null,ver=-1,prof=-2,up=null,snap={},sub='',es2=null;
+ const kt=$('#ktest');let tst='';const fitK=()=>{const s=Math.min(innerWidth/1920,innerHeight/480),tr=`translate(${(innerWidth-1920*s)/2}px,${(innerHeight-480*s)/2}px) scale(${s})`;host.style.transform=tr;kt.style.transform=tr};addEventListener('resize',fitK);fitK();
+ async function load(){try{kc=norm(await(await fetch('/api/activeconfig',{cache:'no-store'})).json())}catch(e){kc=kc||fresh()}prof=-2;const k=allProps(kc).join(',');if(k!=sub){sub=k;es2&&es2.close();es2=new EventSource('/api/stream?p='+encodeURIComponent(k));es2.onmessage=onMsg;es2.onerror=()=>{}  /* keep showing the last values; the stream reconnects by itself */}}
+ function onMsg(e){snap=JSON.parse(e.data);if(snap._CfgVer!=ver){ver=snap._CfgVer;load()}}
+ function idle(){const d=(kc&&kc.Profiles.find(p=>/default/i.test(p.Game))||{Dash:theme('#ff3b30')}).Dash;host.style.background=d.bg;host.innerHTML=`<div class="idle"><b id="clk"></b><span>Waiting for a game…</span></div>`;up=()=>{const c=$('#clk');if(c)c.textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}}
+ await load();
+ let kpage=-1,ktT=0,kAsleep=false;const ksl=document.createElement('div');ksl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:99';document.body.appendChild(ksl);const ktoast=document.createElement('div');ktoast.className='ktoast';ktoast.style.opacity=0;
+ (function loop(now){const want=kc&&(snap._Running||snap._Sim)&&snap._Profile>=0&&snap._Profile<kc.Profiles.length?snap._Profile:-1;
+  const pgi=want<0?0:(((snap._Page||0)%kc.Profiles[want].Dash.pages.length)+kc.Profiles[want].Dash.pages.length)%kc.Profiles[want].Dash.pages.length;
+  if(want!=prof||pgi!=kpage){const pageOnly=want==prof&&want>=0;prof=want;kpage=pgi;if(want<0)idle();else{up=buildDash(host,kc.Profiles[want],false,pgi);host.appendChild(ktoast);if(pageOnly){ktoast.textContent=kc.Profiles[want].Dash.pages[pgi].name;ktT=now}}}
+  ktoast.style.opacity=now-ktT<1100?1:0;
+  const want2=snap._ScreenTest||'';if(want2!=tst){tst=want2;kt.innerHTML=testPattern(tst)}
+  const sm=kc&&+kc.ScreenSleepMinutes||0,asleep=want<0&&sm>0&&(snap._IdleSec||0)>=sm*60;if(asleep!=kAsleep){kAsleep=asleep;ksl.style.opacity=asleep?1:0}
+  up&&up(snap,Math.floor(now*(kc?kc.FlashHz:8)*2/1000)%2==0);requestAnimationFrame(loop)})(performance.now());
+}
+
+function testPattern(m){
+ if(m=='bars')return'<div class="tp-bars">'+['#fff','#ffd60a','#00c7be','#30d158','#bf5af2','#ff3b30','#0a84ff','#000'].map(c=>`<i style="background:${c}"></i>`).join('')+'</div>';
+ if(m=='grid')return'<div class="tp-grid"><span style="left:14px;top:14px">↖ 0,0</span><span style="right:14px;bottom:14px">1920,480 ↘</span><span style="left:50%;top:50%;transform:translate(-50%,-50%)">1920 × 480</span></div>';
+ if(m=='white')return'<div style="position:absolute;inset:0;background:#fff"></div>';
+ if(m=='id')return'<div class="tp-id"><div>Cluster screen<small>Connected to Cluster Studio ✓</small></div></div>';
+ return'';
+}
+
+if(KIOSK)kiosk();else boot();
+}
+</script>
+</body></html>

@@ -1,0 +1,39 @@
+# Publishes a release whenever the version in install.ps1 changes on main.
+# Cluster Studio checks the latest release and offers "Install update".
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version
+        id: v
+        run: |
+          v=$(sed -n "s/^\$version = '\([0-9.]*\)'.*/\1/p" install.ps1)
+          test -n "$v" || { echo "No version in install.ps1"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Already released?
+        id: chk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Package
+        if: steps.chk.outputs.exists == 'false'
+        run: |
+          mkdir -p out/ClusterStudio
+          rsync -a --exclude .git --exclude .github --exclude out --exclude studio ./ out/ClusterStudio/
+          cd out && zip -qr "ClusterStudio-${{ steps.v.outputs.version }}.zip" ClusterStudio
+      - name: Publish
+        if: steps.chk.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${{ steps.v.outputs.version }}" "out/ClusterStudio-${{ steps.v.outputs.version }}.zip" \
+            --title "Cluster Studio ${{ steps.v.outputs.version }}" --generate-notes
