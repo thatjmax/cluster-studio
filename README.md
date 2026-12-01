@@ -3,7 +3,7 @@
 SimHub plugin and Windows app for the Lian Li SM088X 8.8" screen: a telemetry cluster on the screen and shift lights on its RGB ring.
 
 ## Install
-Download the latest `ClusterStudio-x.y.zip` from [Releases](../../releases), unzip, run `Install-ClusterStudio.bat`.
+**Use Releases, not the green Code button.** Download the latest `ClusterStudio-x.y.zip` from [Releases](../../releases), unzip, run `Install-ClusterStudio.bat`.
 After that, Cluster Studio updates itself: it shows **Install update** when a new release is out.
 
 ## Layout

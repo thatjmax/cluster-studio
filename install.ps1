@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.15'
+$version = '6.16'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 
@@ -32,6 +32,21 @@ if ($LASTEXITCODE -ne 0) { Fail 'Plugin build failed. Copy the red error lines a
 # Releases from GitHub include the app ready-built (prebuilt\app), so nothing new is compiled here:
 # antivirus (Bitdefender in particular) blocks freshly compiled programs. A source checkout still builds it.
 $pre = Join-Path $here 'prebuilt\app'
+if (-not (Test-Path "$pre\ClusterStudio.exe")) {
+  # Running from a source download (GitHub's green Code button): fetch the ready-built app from the latest release instead of compiling it
+  try {
+    Write-Host '  Getting the ready-built app from the latest GitHub release...'
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $rel = Invoke-RestMethod 'https://api.github.com/repos/thatjmax/cluster-studio/releases/latest' -Headers @{ 'User-Agent' = 'ClusterStudio-installer' }
+    $asset = $rel.assets | Where-Object { $_.name -like 'ClusterStudio-*.zip' } | Select-Object -First 1
+    $tmp = Join-Path $env:TEMP ('ClusterStudio-rel-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType Directory $tmp | Out-Null
+    Invoke-WebRequest $asset.browser_download_url -OutFile "$tmp\rel.zip" -UseBasicParsing
+    Expand-Archive "$tmp\rel.zip" "$tmp\x" -Force
+    $found = Get-ChildItem "$tmp\x" -Recurse -Filter ClusterStudio.exe | Where-Object { $_.DirectoryName -like '*prebuilt*' } | Select-Object -First 1
+    if ($found) { $pre = $found.DirectoryName; Get-ChildItem $pre -Recurse -File | Unblock-File }
+  } catch { Write-Host "  Couldn't reach GitHub, so the app will be built here instead." -ForegroundColor Yellow }
+}
 if (Test-Path "$pre\ClusterStudio.exe") {
   Step 'Cluster Studio app (ready-built)'
   $appBin = $pre

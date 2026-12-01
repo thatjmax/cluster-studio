@@ -387,7 +387,7 @@ namespace LianLiRing
             double udpAge = _p.UdpLast == DateTime.MinValue ? -1 : (DateTime.Now - _p.UdpLast).TotalSeconds;
             return new
             {
-                version = "6.15",
+                version = "6.16",
                 ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
                 screens,
                 dashOpen,
