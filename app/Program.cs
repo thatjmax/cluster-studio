@@ -61,7 +61,7 @@ namespace ClusterStudio
         int _hbFails, _hbTick, _blank;
         bool _fixing;
         string _note = "";
-        const string AppVersion = "6.14";
+        const string AppVersion = "6.15";
         System.Windows.Forms.Timer _timer;
         bool _ready, _busy;
         int _misses;
@@ -249,35 +249,18 @@ namespace ClusterStudio
 
         static bool Newer(string a, string b) => Version.TryParse(a.Contains('.') ? a : a + ".0", out var va) && Version.TryParse(b.Contains('.') ? b : b + ".0", out var vb) && va > vb;
 
-        async void RunUpdate()
+        // Hands the update to update.ps1 (next to this app): it downloads or unpacks the release and runs its installer as admin.
+        void RunUpdate()
         {
-            if (_updUrl != null)
-            {
-                // download the release zip, then install it like a local one
-                try
-                {
-                    string tmp = Path.Combine(Path.GetTempPath(), "ClusterStudio-" + _updVer + ".zip");
-                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                    using (var wc = new WebClient()) { wc.Headers.Add("User-Agent", "ClusterStudio/" + AppVersion); await wc.DownloadFileTaskAsync(_updUrl, tmp); }
-                    if (ZipVersion(tmp) == null) { MessageBox.Show("The downloaded update looks damaged. Try again in a minute.", "Cluster Studio"); return; }
-                    _updZip = tmp;
-                }
-                catch (Exception ex) { MessageBox.Show("Couldn't download the update: " + ex.Message, "Cluster Studio"); return; }
-            }
-            if (_updZip == null || !File.Exists(_updZip)) return;
-            try
-            {
-                string dest = Path.Combine(Path.GetTempPath(), "ClusterStudio-update");
-                if (Directory.Exists(dest)) Directory.Delete(dest, true);
-                System.IO.Compression.ZipFile.ExtractToDirectory(_updZip, dest);
-                string bat = Directory.GetFiles(dest, "Install-ClusterStudio.bat", SearchOption.AllDirectories).FirstOrDefault();
-                if (bat == null) { MessageBox.Show("That zip doesn't contain the installer.", "Cluster Studio"); return; }
-                // the installer closes SimHub and this window, installs, keeps your setup (with a backup), and reopens Cluster Studio
-                Process.Start(new ProcessStartInfo(bat, "-Quiet") { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(bat) });
-            }
+            string script = Path.Combine(Application.StartupPath, "update.ps1");
+            if (!File.Exists(script)) { MessageBox.Show("The updater (update.ps1) is missing. Download the zip from GitHub Releases, unzip it and run Install-ClusterStudio.bat.", "Cluster Studio"); return; }
+            string arg = _updUrl != null ? "-Url \"" + _updUrl + "\"" : _updZip != null && File.Exists(_updZip) ? "-Zip \"" + _updZip + "\"" : null;
+            if (arg == null) return;
+            try { Process.Start(new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" " + arg) { UseShellExecute = true, Verb = "runas" }); }
             catch (System.ComponentModel.Win32Exception) { }   // UAC prompt cancelled
-            catch (Exception ex) { MessageBox.Show("Update failed: " + ex.Message, "Cluster Studio"); }
+            catch (Exception ex) { MessageBox.Show("Couldn't start the update: " + ex.Message, "Cluster Studio"); }
         }
+
 
         string LogPath => Path.Combine(Path.GetDirectoryName(_dir) ?? "", "LianLiRing.log");
 

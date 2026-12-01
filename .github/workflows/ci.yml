@@ -19,7 +19,12 @@ jobs:
       - name: Build plugin
         run: dotnet build LianLiRing.csproj -c Release "-p:SimHubDir=${{ github.workspace }}\ci\stubs\out" --nologo
       - name: Build app
-        run: dotnet build app/ClusterStudio.csproj -c Release --nologo
+        run: dotnet build app/ClusterStudio.csproj -c Release --nologo -o app-out
+      # the release ships the app ready-built, so installing never compiles a program on the PC (antivirus blocks that)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app
+          path: app-out/
 
   frontend:
     runs-on: ubuntu-latest
@@ -50,11 +55,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/download-artifact@v4
+        if: steps.chk.outputs.exists == 'false'
+        with:
+          name: app
+          path: prebuilt-app
       - name: Package
         if: steps.chk.outputs.exists == 'false'
         run: |
           mkdir -p out/ClusterStudio
-          rsync -a --exclude .git --exclude .github --exclude out --exclude studio --exclude ci ./ out/ClusterStudio/
+          rsync -a --exclude .git --exclude .github --exclude out --exclude studio --exclude ci --exclude prebuilt-app ./ out/ClusterStudio/
+          test -f prebuilt-app/ClusterStudio.exe || { echo "Prebuilt app missing"; exit 1; }
+          mkdir -p out/ClusterStudio/prebuilt/app && cp -r prebuilt-app/. out/ClusterStudio/prebuilt/app/
           cd out && zip -qr "ClusterStudio-${{ steps.v.outputs.version }}.zip" ClusterStudio
       - name: Publish
         if: steps.chk.outputs.exists == 'false'
