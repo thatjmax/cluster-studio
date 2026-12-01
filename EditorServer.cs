@@ -204,7 +204,11 @@ namespace LianLiRing
                     var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                     while (_run)
                     {
-                    if (!ReadRequest(ns, out var method, out var path, out var query, out var body)) return;
+                    if (!ReadRequest(ns, out var method, out var path, out var query, out var body, out var host, out var origin)) return;
+                    // Only this PC's own pages may use the server: a website open in your browser can't change settings
+                    // (foreign Origin on a write), and DNS-rebinding tricks fail the Host check.
+                    if ((host != null && !IsLoopback(host)) || (method != "GET" && origin != null && !IsLoopback(origin)))
+                    { Send(ns, 403, "text/plain", Encoding.ASCII.GetBytes("forbidden")); return; }
                     if (method == "GET" && path == "/api/stream") { SendStream(ns, query, js); return; }
 
                     if (path == "/api/ping") { Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }
@@ -396,9 +400,21 @@ namespace LianLiRing
             catch (Exception e) { return "Launch failed: " + e.Message; }
         }
 
-        static bool ReadRequest(NetworkStream ns, out string method, out string path, out string query, out string body)
+        // "127.0.0.1:34568", "localhost", "http://[::1]:34568" ... ("null" = sandboxed or file page: not allowed to write)
+        static bool IsLoopback(string v)
         {
-            method = path = query = body = null;
+            v = v.Trim().ToLowerInvariant();
+            int scheme = v.IndexOf("://", StringComparison.Ordinal);
+            if (scheme >= 0) { if (!v.StartsWith("http://")) return false; v = v.Substring(scheme + 3); }
+            v = v.TrimEnd('/');
+            if (v.StartsWith("[")) { int e = v.IndexOf(']'); return e > 0 && v.Substring(1, e - 1) == "::1"; }
+            int colon = v.IndexOf(':'); if (colon >= 0) v = v.Substring(0, colon);
+            return v == "127.0.0.1" || v == "localhost";
+        }
+
+        static bool ReadRequest(NetworkStream ns, out string method, out string path, out string query, out string body, out string host, out string origin)
+        {
+            method = path = query = body = host = origin = null;
             var buf = new MemoryStream();
             var chunk = new byte[8192];
             int headerEnd = -1, contentLength = 0;
@@ -422,8 +438,11 @@ namespace LianLiRing
                     path = target[0];
                     query = target.Length > 1 ? target[1] : "";
                     foreach (var h in head)
-                        if (h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
-                            int.TryParse(h.Substring(15).Trim(), out contentLength);
+                    {
+                        if (h.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)) int.TryParse(h.Substring(15).Trim(), out contentLength);
+                        else if (h.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)) host = h.Substring(5).Trim();
+                        else if (h.StartsWith("Origin:", StringComparison.OrdinalIgnoreCase)) origin = h.Substring(7).Trim();
+                    }
                     if (contentLength > 8 * 1024 * 1024) return false;
                 }
                 if (len - headerEnd >= contentLength)
@@ -438,7 +457,7 @@ namespace LianLiRing
 
         static void Send(NetworkStream ns, int code, string type, byte[] body)
         {
-            string status = code == 200 ? "OK" : code == 400 ? "Bad Request" : "Not Found";
+            string status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : "Not Found";
             var head = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type +
                 "\r\nContent-Length: " + body.Length + "\r\nCache-Control: no-store\r\nConnection: keep-alive\r\nKeep-Alive: timeout=30\r\n\r\n");
             ns.Write(head, 0, head.Length);

@@ -5,7 +5,7 @@
     <OutputType>Library</OutputType>
     <LangVersion>latest</LangVersion>
     <PlatformTarget>AnyCPU</PlatformTarget>
-    <DefaultItemExcludes>$(DefaultItemExcludes);app\**;libusb\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);app\**;libusb\**;ci\**;studio\**</DefaultItemExcludes>
     <SimHubDir Condition="'$(SimHubDir)' == ''">C:\Program Files (x86)\SimHub</SimHubDir>
   </PropertyGroup>
   <ItemGroup>

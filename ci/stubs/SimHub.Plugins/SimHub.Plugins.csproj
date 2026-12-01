@@ -1,0 +1,5 @@
+<!-- Compile-only stand-in for SimHub's SimHub.Plugins.dll (CI build check; never shipped). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net48</TargetFramework></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\GameReaderCommon\GameReaderCommon.csproj" /></ItemGroup>
+</Project>
