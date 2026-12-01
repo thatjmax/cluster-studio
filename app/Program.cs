@@ -61,7 +61,7 @@ namespace ClusterStudio
         int _hbFails, _hbTick, _blank;
         bool _fixing;
         string _note = "";
-        const string AppVersion = "6.9";
+        const string AppVersion = "6.10";
         System.Windows.Forms.Timer _timer;
         bool _ready, _busy;
         int _misses;
@@ -117,6 +117,9 @@ namespace ClusterStudio
                 string msg = null; try { msg = e.TryGetWebMessageAsString(); } catch { }
                 if (msg == "fix") await FixConnectionAsync(false);
                 else if (msg == "update") RunUpdate();
+                else if (msg == "checkupdate") await CheckNowAsync();
+                else if (msg == "pickfile") PickUpdateFile();
+                else if (msg == "info") await SendUpdateInfo(null);
                 else if (msg == "retry") { _t0 = DateTime.Now; _note = ""; }
                 else if (msg == "log") { try { Process.Start(new ProcessStartInfo("notepad.exe", "\"" + LogPath + "\"") { UseShellExecute = true }); } catch { } }
                 else if (msg == "folder") { try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + Path.GetDirectoryName(_dir) + "\"") { UseShellExecute = true }); } catch { } }
@@ -137,12 +140,15 @@ namespace ClusterStudio
         volatile string _ghVer, _ghUrl;
         const string Repo = "thatjmax/cluster-studio";
 
+        volatile string _ghState = "";   // "", checking, ok, offline
+        DateTime _ghDone = DateTime.MinValue;
+
         // latest GitHub release: checked at start and every 6 hours, in the background
-        void CheckGitHub()
+        Task CheckGitHub(bool force = false)
         {
-            if ((DateTime.Now - _ghCheck).TotalHours < 6) return;
-            _ghCheck = DateTime.Now;
-            Task.Run(() =>
+            if (!force && (DateTime.Now - _ghCheck).TotalHours < 6) return Task.CompletedTask;
+            _ghCheck = DateTime.Now; _ghState = "checking";
+            return Task.Run(() =>
             {
                 try
                 {
@@ -154,8 +160,9 @@ namespace ClusterStudio
                     var tag = Regex.Match(body, "\"tag_name\"\\s*:\\s*\"v?([\\d.]+)\"");
                     var url = Regex.Match(body, "\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.zip)\"");
                     if (tag.Success && url.Success) { _ghVer = tag.Groups[1].Value; _ghUrl = url.Groups[1].Value; }
+                    _ghState = "ok"; _ghDone = DateTime.Now;
                 }
-                catch { _ghCheck = DateTime.Now.AddHours(-5.5); }   // offline: try again in ~30 min
+                catch { _ghCheck = DateTime.Now.AddHours(-5.5); _ghState = "offline"; }   // offline: try again in ~30 min
             });
         }
 
@@ -166,7 +173,7 @@ namespace ClusterStudio
             CheckGitHub();
             try
             {
-                string dl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                string dl = DownloadsFolder();
                 if (!Directory.Exists(dl)) return;
                 foreach (var f in new DirectoryInfo(dl).GetFiles("ClusterStudio*.zip").OrderByDescending(x => x.LastWriteTime).Take(5))
                 {
@@ -177,6 +184,49 @@ namespace ClusterStudio
                 if (_ghVer != null && Newer(_ghVer, AppVersion)) { _updVer = _ghVer; _updUrl = _ghUrl; }
             }
             catch { }
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid rfid, uint flags, IntPtr token, out string path);
+
+        // the real Downloads folder, even when it has been moved (OneDrive, another drive)
+        static string DownloadsFolder()
+        {
+            try { if (SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"), 0, IntPtr.Zero, out string p) == 0 && Directory.Exists(p)) return p; } catch { }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        }
+
+        // "Check for updates" in the studio
+        async Task CheckNowAsync()
+        {
+            await SendUpdateInfo("checking");
+            await Task.WhenAny(CheckGitHub(true), Task.Delay(12000));
+            _updCheck = DateTime.MinValue; CheckForUpdate();
+            await SendUpdateInfo(null);
+        }
+
+        // "Install from file…": any Cluster Studio zip, including the same or an older version
+        void PickUpdateFile()
+        {
+            using (var d = new OpenFileDialog { Title = "Choose a Cluster Studio zip", Filter = "Cluster Studio zip|*.zip", InitialDirectory = DownloadsFolder() })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                string v = ZipVersion(d.FileName);
+                if (v == null) { MessageBox.Show(this, "That zip doesn't look like a Cluster Studio release (no install.ps1 with a version inside).", "Cluster Studio"); return; }
+                if (!Newer(v, AppVersion) && MessageBox.Show(this, "That zip is version " + v + " and you're running " + AppVersion + ". Install it anyway?", "Cluster Studio", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                _updZip = d.FileName; _updUrl = null; _updVer = v;
+                RunUpdate();
+            }
+        }
+
+        // tells the studio page the app version and update state
+        async Task SendUpdateInfo(string state)
+        {
+            if (_dash || !_ready) return;
+            string st = state ?? (_ghState == "checking" ? "checking" : _updVer != null ? "available" : _ghState == "offline" ? "offline" : _ghState == "ok" ? "latest" : "");
+            string json = "{\"app\":" + J(AppVersion) + ",\"state\":" + J(st) + ",\"update\":" + J(_updVer) + ",\"source\":" + J(_updUrl != null ? "GitHub" : _updZip != null ? Path.GetFileName(_updZip) : null) +
+                          ",\"checked\":" + J(_ghDone == DateTime.MinValue ? null : _ghDone.ToString("t")) + "}";
+            try { await _wv.CoreWebView2.ExecuteScriptAsync("window.csInfo&&csInfo(" + json + ")"); } catch { }
         }
 
         static string ZipVersion(string zip)
@@ -302,7 +352,7 @@ namespace ClusterStudio
                     bool gone = state == 1;
                     if (state == 0) _misses = 0;
                     else if ((gone && ++_misses >= 3) || (!gone && ++_misses >= 6)) { Recover(gone ? "SimHub closed. Waiting for it to start again." : "SimHub stopped answering. Reconnecting."); return; }
-                    if (!_dash && _hbTick % 20 == 0) { CheckForUpdate(); if (_updVer != null) { try { await _wv.CoreWebView2.ExecuteScriptAsync("window.csUpdate&&csUpdate(" + J(_updVer) + ")"); } catch { } } }
+                    if (!_dash && _hbTick % 20 == 0) { CheckForUpdate(); await SendUpdateInfo(null); if (_updVer != null) { try { await _wv.CoreWebView2.ExecuteScriptAsync("window.csUpdate&&csUpdate(" + J(_updVer) + ")"); } catch { } } }
                     // heartbeat every ~3.5 s: a hung page doesn't answer, a blank (grey) page has no content
                     if (++_hbTick % 5 == 0)
                     {

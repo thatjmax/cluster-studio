@@ -46,7 +46,7 @@ body.dash h1{font-size:30px}body.dash #st{font-size:20px}body.dash #help,body.da
   const sh=info.simhub?['ok','running']:['bad','not running'],pl=PL[state]||['ok','OK'];
   document.getElementById('dr').innerHTML=`<span>Cluster Studio <b>v${info.v}</b></span><span>Port <b>${port}</b></span><span>SimHub <b class="${sh[0]}">${sh[1]}</b></span><span>Plugin <b class="${pl[0]}">${pl[1]}</b></span><span>Waiting <b>${sec}s</b></span>`;
   document.getElementById('dn').textContent=info.fixing?'Fixing: restarting SimHub and clearing anything stuck…':(info.note||'');
-  const b=(info.update?`<button class="pri" data-m="update">Install update ${info.update}</button>`:'')+`<button class="pri" data-m="fix">Fix connection</button><button data-m="retry">Retry now</button><button data-m="log">Open log</button><button data-m="folder">SimHub folder</button>`;
+  const b=(info.update?`<button class="pri" data-m="update">Install update ${info.update}</button>`:'')+`<button class="pri" data-m="fix">Fix connection</button><button data-m="retry">Retry now</button><button data-m="log">Open log</button><button data-m="folder">SimHub folder</button><button data-m="pickfile">Install from file…</button>`;
   if(b!==lastBtns){lastBtns=b;const db=document.getElementById('db');db.innerHTML=b;db.querySelectorAll('button').forEach(x=>x.onclick=()=>{if(x.dataset.m=='fix')window.fixing('Fixing…');chrome.webview.postMessage(x.dataset.m)})}
   document.getElementById('dl').textContent=(info.log||[]).join('\n')||'LianLiRing.log is empty or not found.'}
  window.setStatus=(state,sec,port,info)=>{diag(state,sec,port,info);st.textContent=(MSG[state]||'Connecting…')+(sec>4?` ${sec}s`:'');

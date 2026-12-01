@@ -21,7 +21,19 @@ const W_=()=>WS_().find(w=>w.id==selW);
 const Z_=()=>P_().Zones[selZ];
 
 function commit(){syncAuto();const s=JSON.stringify(cfg);if(s==last)return;hist.push(last);if(hist.length>100)hist.shift();fut=[];last=s;persist()}
-let asT=0,saving=false;
+let asT=0,saving=false,gameMode=false,wasOpen=false,appInfo=null;
+// Edit: the cluster and ring show the design you're working on, with demo data. Game: they follow SimHub and the saved setup.
+function setGameMode(on,why){if(!LIVE)return;gameMode=on;const sw=$('#gmSw');if(sw){sw.hidden=false;sw.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.gm=='game')==on))}
+ if(on){clearTimeout(pvT);fetch('/api/preview/stop',{method:'POST',body:''}).catch(()=>{});toast(why||'Game mode: the cluster and ring follow SimHub and your saved setup')}else{pushPreview();toast('Edit mode: the cluster and ring show what you\'re designing')}status()}
+// version and updates, from the Cluster Studio app
+const inApp=()=>!!(window.chrome&&chrome.webview);
+window.csInfo=i=>{appInfo=i;const b=$('#updBtn');if(b&&!i.update)b.hidden=true;if(i.update)csUpdate(i.update);if(mode=='device'&&!document.activeElement?.closest('#side'))renderSide()};
+function appCard(d){const a=appInfo||{};if(!inApp())return'';
+ const st=a.state=='available'?'warn':a.state=='offline'?'bad':'ok',sub={available:`Update ${a.update} is ready`,latest:`Up to date${a.checked?' · checked '+a.checked:''}`,checking:'Checking for updates…',offline:'Couldn\'t reach GitHub'}[a.state]||`Version ${a.app||'?'}`;
+ return devCard('app',DEVSVG.sh,'Cluster Studio',st,sub,`<div class="kv"><span>App</span><b>v${esc(a.app||'?')}</b><span>Plugin</span><b>v${esc((d&&d.version)||'?')}</b>${a.update?`<span>Update</span><b>v${esc(a.update)} · ${esc(a.source||'')}</b>`:''}</div>
+  <div class="acts" style="display:grid;gap:6px">${a.update?`<button class="pri" data-app="update">Install ${esc(a.update)}</button>`:''}<button class="btn" data-app="checkupdate">Check for updates</button><button class="btn" data-app="pickfile">Install from file…</button></div>
+  <p class="p" style="margin-top:8px">Updates keep your setup and back it up first.</p>`)}
+
 function persist(){try{localStorage.setItem('clusterstudio',last);localStorage.setItem('clusterstudio_dirty',LIVE&&last!=saved?'1':'')}catch(e){}$('#save').dataset.dirty=last!=saved;
  if(LIVE&&last!=saved){clearTimeout(asT);asT=setTimeout(autoSave,800)}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;pushPreview();resubscribe()}
 function undo(){if(!hist.length)return;fut.push(last);last=hist.pop();cfg=JSON.parse(last);cur=Math.min(cur,cfg.Profiles.length-1);persist();render();toast('Undone')}
@@ -200,7 +212,7 @@ function renderInsp(){const I=$('#insp'),p=P_();
    <div style="margin-top:12px">${F('Offset',`<div class="step"><button class="btn" data-off="-1" aria-label="Offset down">−</button>${nm('g.RingOffset',cfg.RingOffset,1)}<button class="btn" data-off="1" aria-label="Offset up">+</button></div>`)}${tog('g.RingReverse',cfg.RingReverse,'Reverse direction')}</div>${LIVE?'':'<p class="p">The test pattern works when Cluster Studio is open on the rig PC.</p>'}</div>
   <div class="sec"><h3>Ring lighting</h3>${F(`Brightness`,`<input type="range" min="5" max="100" data-b="g.Brightness" data-t="num" value="${cfg.Brightness}">`)}${F('Flash speed',`<input type="range" min="2" max="16" data-b="g.FlashHz" data-t="num" value="${cfg.FlashHz}">`)}${F('No game',seg('g.IdleMode',cfg.IdleMode||'glow',[['glow','Glow'],['breathe','Breathe'],['off','Off']]))}${cfg.IdleMode=='off'?'':cp('g.IdleColor',cfg.IdleColor,1,'Idle colour')}${F('Ring sleeps',sleepSel('g.IdleOffMinutes',cfg.IdleOffMinutes))}${F('Fallback shift',`<div class="step">${nm('g.FallbackShiftPercent',cfg.FallbackShiftPercent,1)}<span class="p">% RPM</span></div>`)}</div>
   <div class="sec"><h3>Cluster screen</h3><button class="pri" style="width:100%" id="launch" ${LIVE?'':'disabled'}>${icon('launch')}Open on the 8.8″ screen</button><p class="p" id="launchMsg" style="margin-top:8px">${LIVE?'Opens the cluster full-screen on the 1920×480 display.':'Available when Cluster Studio is open on the rig PC.'}</p>
-   <div style="margin-top:8px">${tog('g.AutoLaunchDash',cfg.AutoLaunchDash,'Open automatically with SimHub')}${F('Screen sleeps',sleepSel('g.ScreenSleepMinutes',cfg.ScreenSleepMinutes))}<p class="p">With no game running it shows a clock, then goes black after this long. It wakes when a game starts.</p>${''}</div></div>
+   <div style="margin-top:8px">${tog('g.AutoLaunchDash',cfg.AutoLaunchDash,'Keep it open')}<p class="p" style="margin:4px 0 8px">Opens with SimHub, reopens if it closes, and comes back when a game starts.</p>${''}${F('Screen sleeps',sleepSel('g.ScreenSleepMinutes',cfg.ScreenSleepMinutes))}<p class="p">With no game running it shows a clock, then goes black after this long. It wakes when a game starts.</p>${''}</div></div>
   <div class="sec"><h3>Ports</h3>${F('Game UDP',nm('g.CustomUdpPort',cfg.CustomUdpPort,1))}${F('Studio',nm('g.EditorPort',cfg.EditorPort,1))}</div>`}
 }
 function profSec(){const p=P_(),det=LIVE&&live&&live._Running?live._Game:'';const has=det&&p.Game.split('|').some(a=>a.trim().toLowerCase()==det.toLowerCase());
@@ -227,12 +239,13 @@ function gameMatch(d){const g=live&&live._Running?live._Game:'';if(!g)return`<p 
  ${m&&name(m)==name(p.Game)?'':`<div class="acts"><button class="btn" data-usefor="${esc(g)}">Use ${name(p.Game)} for ${esc(g)}</button></div>`}`}
 function devicesPanel(){
  if(!LIVE)return`<div class="sec"><h3>Devices</h3><div class="coach">${icon('launch')}<span><b style="color:var(--ink)">Not connected to the rig</b><br>Open <b style="color:var(--ink)">Cluster Studio</b> from the Desktop or Start menu on the rig PC. It connects to the ring and screen through SimHub, the way L-Connect talks to its service.</span></div></div>
-  <div class="sec">${devCard('ring',DEVSVG.ring,'8.8″ LED ring','off','Offline')}${devCard('scr',DEVSVG.scr,'8.8″ display','off','Offline')}${devCard('sh',DEVSVG.sh,'SimHub','off','Offline')}</div>`;
+  <div class="sec">${appCard(null)}${devCard('ring',DEVSVG.ring,'8.8″ LED ring','off','Offline')}${devCard('scr',DEVSVG.scr,'8.8″ display','off','Offline')}${devCard('sh',DEVSVG.sh,'SimHub','off','Offline')}</div>`;
  const d=dev||{},r=d.ring||{},scr=(d.screens||[]).find(x=>x.cluster),u=d.udp||{};
  const rs=!dev?'off':r.connected?'ok':'bad',rsub=!dev?'Checking…':r.connected?`Connected · ${r.fps} updates/s`:(r.error||'Not found');
  const fx=[['normal','Live'],['identify','Identify'],['solid','Solid'],['chase','Chase'],['rainbow','Rainbow'],['breathe','Breathe']];
  const tp=[['','Off'],['id','Identify'],['grid','Grid'],['bars','Bars'],['white','White']];
  return`<div class="sec"><h3>Devices <span>${dev?'live':'…'}</span></h3>
+ ${appCard(d)}
  ${devCard('ring',DEVSVG.ring,'8.8″ LED ring',rs,rsub,`<div class="kv"><span>USB</span><b>0416:8050 · 60 LEDs</b><span>Brightness</span><b>${cfg.Brightness}%</b></div>
   <div class="fx">${fx.map(([k,l])=>`<button data-fx="${k}" aria-pressed="${ringFx==k}">${l}</button>`).join('')}</div>
   ${ringFx=='solid'||ringFx=='breathe'||ringFx=='chase'?`<div style="margin-top:8px">${SW.map(c=>`<button class="swb" data-fxc="${c}" style="width:22px;height:22px;min-height:22px;border-radius:50%;padding:0;margin-right:4px;background:${c};border:2px solid ${c==fxCol?'#fff':'#ffffff22'}" aria-label="${c}"></button>`).join('')}</div>`:''}
@@ -242,6 +255,7 @@ function devicesPanel(){
  ${devCard('scr',DEVSVG.scr,'8.8″ display',scr?'ok':dev?'warn':'off',scr?`${scr.width}×${scr.height} · ${scr.name}`:dev?'Not detected: switch it to secondary-screen mode':'Checking…',
   `<div class="kv"><span>Cluster window</span><b>${d.dashOpen?'Open':'Closed'}</b></div>
   <div class="acts">${d.dashOpen?`<button class="btn" data-dev="close">Close cluster</button><button class="btn" data-dev="open">Reopen</button>`:`<button class="pri" data-dev="open">Open cluster</button>`}</div>
+  <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Preview on the cluster</div><div class="fx"><button data-act="show-idle">Standby</button><button data-act="show-hold">Hold</button><button data-act="startup">Startup</button><button data-act="show-drive">Dash</button></div>
   <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Test pattern</div><div class="fx">${tp.map(([k,l])=>`<button data-tp="${k}" aria-pressed="${scrTest==k}">${l}</button>`).join('')}</div>`)}
  ${devCard('sh',DEVSVG.sh,'SimHub',dev?'ok':'off',dev?(d.game?`Game: ${d.game}`:'Running · no game'):'Checking…',`${gameMatch(d)}<div class="kv"><span>Plugin</span><b>v${esc(d.version||'?')}</b><span>Config</span><b title="${esc(d.config||'')}">${esc((d.config||'').split('\\').pop())}</b></div>`)}
  ${devCard('sd',DEVSVG.sd,'Stream Deck & buttons','ok','Web requests',`<p class="p" style="margin:0 0 8px">Add a <b style="color:var(--ink)">Website</b> or web-request action on a Stream Deck key with one of these addresses. Tap Test to try one.</p>
@@ -352,12 +366,13 @@ function allProps(c){const s=new Set([P+'Gear',P+'SpeedKmh',P+'Throttle',P+'Brak
 function resubscribe(){if(!LIVE)return;const k=allProps(cfg).join(',');if(k==subKey&&es)return;subKey=k;es&&es.close();
  es=new EventSource('/api/stream?p='+encodeURIComponent(k));es.onmessage=e=>{const was=live&&live._Running;live=JSON.parse(e.data);if(was!=live._Running){renderInsp();toast(live._Running?`${live._Game} detected`:'Game closed')}};es.onerror=()=>{live=null}}
 function previewBody(){if(testPat)return{Config:Object.assign({},cfg,{Profiles:[{Game:'cal',ShiftFlash:'off',ShiftColor:[0,0,0],Zones:[Z({Type:'flag',Start:1,Length:6,Property:'custom:cal',Colors:[[120,0,0]]}),Z({Type:'flag',Start:0,Length:1,Property:'custom:cal',Colors:[[255,255,255]]})]}]}),Profile:0};return{Config:cfg,Profile:cur,Page:curPage}}
-function pushPreview(){syncAuto();if(!LIVE)return;clearTimeout(pvT);pvT=setTimeout(()=>fetch('/api/preview',{method:'POST',body:JSON.stringify(previewBody())}).catch(()=>{}),90)}
-function pushSim(t){if(!LIVE||simBusy||(live&&live._Running))return;simBusy=true;fetch('/api/simtel',{method:'POST',body:JSON.stringify(testPat?{_RpmPct:0,_Shift:false,'custom:cal':1}:t)}).catch(()=>{}).finally(()=>simBusy=false)}
+function pushPreview(){syncAuto();if(!LIVE||gameMode)return;clearTimeout(pvT);pvT=setTimeout(()=>fetch('/api/preview',{method:'POST',body:JSON.stringify(previewBody())}).catch(()=>{}),90)}
+function pushSim(t){if(!LIVE||gameMode||simBusy||(live&&live._Running))return;simBusy=true;fetch('/api/simtel',{method:'POST',body:JSON.stringify(testPat?{_RpmPct:0,_Shift:false,'custom:cal':1}:t)}).catch(()=>{}).finally(()=>simBusy=false)}
 function status(){const s=$('#status');
  if(!LIVE){s.dataset.s='off';s.lastChild.textContent='Planning mode';s.title='Open the Cluster Studio app on the rig PC to edit the hardware live';return}
  if(!live){s.dataset.s='off';s.lastChild.textContent='Connecting to SimHub…';return}
- const ringBad=dev&&dev.ring&&!dev.ring.connected;s.dataset.s=ringBad?'off':live._Running?'game':'live';s.lastChild.textContent=(live._Running?`Live · ${live._Game}`:src=='test'?'Live · test bench':'Live · demo')+(ringBad?' · ring not connected':'');s.title=ringBad?(dev.ring.error||''):''}
+ if(live){const open=!!live._Open;if(open&&!wasOpen&&!gameMode)setGameMode(true,`${live._OpenGame||'A game'} started: switched to Game mode. Press Edit to tweak.`);wasOpen=open}
+ const ringBad=dev&&dev.ring&&!dev.ring.connected;s.dataset.s=ringBad?'off':live._Running?'game':'live';s.lastChild.textContent=(gameMode?(live._Open?`Game · ${live._OpenGame}${live._Phase=='drive'?'':' · '+(live._Hold||'hold')}`:'Game · waiting for a game'):live._Running?`Live · ${live._Game}`:src=='test'?'Live · test bench':'Live · demo')+(ringBad?' · ring not connected':'');s.title=ringBad?(dev.ring.error||''):''}
 // Cluster Studio (the app) found a newer ClusterStudio zip in Downloads
 window.csUpdate=v=>{const b=$('#updBtn');if(!b||!v)return;b.hidden=false;b.textContent='Install update '+v;b.title='A newer Cluster Studio zip is in your Downloads folder. Installing keeps your setup and backs it up first.'};
 document.addEventListener('click',e=>{if(e.target.closest('#updBtn')&&window.chrome&&chrome.webview){$('#updBtn').textContent='Updating…';chrome.webview.postMessage('update')}});
@@ -366,7 +381,7 @@ async function initLive(){if(!LOCAL)return;
  // changes that never reached SimHub last time (window closed, SimHub restarted for an update): bring them back
  let draft=null;try{if(localStorage.getItem('clusterstudio_dirty')=='1')draft=JSON.parse(localStorage.getItem('clusterstudio'))}catch(e){}
  if(draft&&Array.isArray(draft.Profiles)&&draft.Profiles.length){cfg=norm(draft);last=JSON.stringify(cfg);setTimeout(()=>toast('Restored your unsaved changes'),600)}
- LIVE=true;cur=0;$('#save').textContent='Saved';render();persist();setInterval(pushPreview,1500);setInterval(pollStatus,2000);pollStatus();toast('Connected to SimHub');
+ LIVE=true;cur=0;$('#save').textContent='Saved';setGameMode(false);if(inApp())chrome.webview.postMessage('info');render();persist();setInterval(pushPreview,1500);setInterval(pollStatus,2000);pollStatus();toast('Connected to SimHub');
  addEventListener('pagehide',()=>{if(navigator.sendBeacon){if(last!=saved)navigator.sendBeacon('/api/config',last);navigator.sendBeacon('/api/preview/stop','');navigator.sendBeacon('/api/screentest','')}})}
 // changes save to SimHub by themselves a moment after you make them
 async function autoSave(){if(!LIVE||saving||last==saved)return;saving=true;const b=$('#save'),body=last;b.textContent='Saving…';
@@ -477,6 +492,9 @@ function act(e){const b=e.target.closest('button');if(!b)return;const d=b.datase
  if(d.gdel){getB(d.gdel).pop();commit();after(true);return}
  if(d.zt){const z=Z_();z.Type=d.zt;if(d.zt=='flag'){z.Colors=[z.Colors[0]];if(!z.Property)z.Property=P+'TCActive'}if(d.zt=='rpm')z.Colors=[G,Y,R];commit();after(true);return}
  if(d.usefor){const al=p.Game.split('|');if(!al.some(a=>a.toLowerCase()==d.usefor.toLowerCase()))p.Game=al.concat(d.usefor).join('|');commit();render();save();toast(`${p.Game.split('|')[0]} now loads for ${d.usefor}`);return}
+ if(d.app){if(inApp()){if(d.app=='update')$('#updBtn').textContent='Updating…';chrome.webview.postMessage(d.app)}return}
+ if(d.act){if(gameMode){toast('Switch to Edit to preview screens');return}fetch('/api/action/'+d.act).then(()=>toast({'show-idle':'Showing the standby screen for 20 s','show-hold':'Showing the hold screen for 20 s',startup:'Playing the startup','show-drive':'Back to the dash'}[d.act])).catch(()=>{});return}
+ if(d.gm){setGameMode(d.gm=='game');return}
  if(d.brush){brush=d.brush;render();return}
  if(id=='revZ'){const z=Z_();if(z){z.Leds=zl(z).reverse();z.Reverse=false;commit();render()}return}
  if(id=='delZ'){p.Zones.splice(selZ,1);selZ=-1;brush='new';commit();render();toast('Zone deleted · Ctrl+Z to undo');return}

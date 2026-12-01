@@ -300,9 +300,10 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
 }
 const PRESETS=TEMPLATES;
 const defTpl=gk=>{const t=TEMPLATES();return t.find(x=>x.game==gk)||t[t.length-1]};
-const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'glow',IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:false,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
+const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'glow',IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
 function norm(c){
- c=c||{};const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];
+ c=c||{};if(!c.DashKeep){c.AutoLaunchDash=true;c.DashKeep=true}   // 6.10: the cluster stays open by default
+const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];
  if(!Array.isArray(c.Profiles))c.Profiles=[];
  c.Profiles.forEach(p=>{p.Zones=p.Zones||[];p.ShiftColor=p.ShiftColor||[0,80,255];p.ShiftFlash=p.ShiftFlash||'zone';p.Game=p.Game||'Default';
   if(!p.Dash){const g=GAMES.find(g=>g.g.split('|').some(a=>a.toLowerCase()==p.Game.split('|')[0].toLowerCase()));p.Dash=JSON.parse(JSON.stringify(defTpl(g?g.k:'any').p.Dash))}

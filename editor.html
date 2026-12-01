@@ -36,6 +36,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);min
 .prof .dot{width:10px;height:10px;border-radius:3px}.prof small{color:var(--mute);font-weight:500}
 .grow{flex:1}
 .pill{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mute);padding:6px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gm{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:99px;padding:3px;gap:2px}.gm button{border:0;background:none;color:var(--mute);font:600 12.5px var(--ui,inherit);padding:5px 14px;border-radius:99px;cursor:pointer}.gm button[aria-pressed=true]{background:var(--ink);color:var(--bg)}.gm button[data-gm=game][aria-pressed=true]{background:var(--acc);color:#fff}
 .pill b{width:8px;height:8px;border-radius:50%;background:var(--dim);flex:none}
 .pill[data-s=live] b{background:var(--go);box-shadow:0 0 8px var(--go)}.pill[data-s=game] b{background:var(--acc);box-shadow:0 0 8px var(--acc);animation:pulse 1.4s infinite}
 @keyframes pulse{50%{opacity:.4}}
@@ -268,6 +269,34 @@ body.kiosk{background:#000;cursor:none}
 body.kiosk>:not(#kiosk){display:none!important}
 #kiosk{display:none}body.kiosk #kiosk{display:block;position:fixed;inset:0}
 #kiosk .screen{left:0;top:0;transform-origin:0 0;border-radius:0}
+/* cluster: standby + hold screens, startup */
+.sb,.hd{position:absolute;inset:0;overflow:hidden}
+.sb-bg{position:absolute;inset:-20%;filter:blur(70px);opacity:.55}.sb-bg.dim{opacity:.28}
+.sb-bg i{position:absolute;width:46%;height:90%;border-radius:50%;background:var(--acc);mix-blend-mode:screen;animation:sbDrift 26s ease-in-out infinite alternate}
+.sb-bg i:nth-child(1){left:2%;top:10%}.sb-bg i:nth-child(2){left:40%;top:-10%;opacity:.55;animation-duration:34s;animation-delay:-9s}.sb-bg i:nth-child(3){left:70%;top:30%;opacity:.35;background:#fff;animation-duration:41s;animation-delay:-17s}
+@keyframes sbDrift{0%{transform:translate(0,0) scale(1)}50%{transform:translate(14%,8%) scale(1.15)}100%{transform:translate(-10%,-6%) scale(.9)}}
+.sb-grid{position:absolute;left:-10%;right:-10%;bottom:-40%;height:120%;background:linear-gradient(transparent 0 calc(100% - 2px),color-mix(in srgb,var(--acc) 40%,transparent) 0) 0 0/100% 48px,linear-gradient(90deg,transparent 0 calc(100% - 2px),color-mix(in srgb,var(--acc) 30%,transparent) 0) 0 0/96px 100%;transform:perspective(500px) rotateX(62deg);transform-origin:50% 100%;opacity:.35;animation:sbGrid 3s linear infinite;-webkit-mask:linear-gradient(transparent,#000 60%);mask:linear-gradient(transparent,#000 60%)}
+@keyframes sbGrid{to{background-position:0 48px,0 0}}
+.sb-game{position:absolute;left:70px;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:34px}
+.sb-ico{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;color:var(--acc);background:#00000055;border:3px solid color-mix(in srgb,var(--acc) 70%,transparent);box-shadow:0 0 60px color-mix(in srgb,var(--acc) 45%,transparent),inset 0 0 30px color-mix(in srgb,var(--acc) 25%,transparent)}
+.sb-ico svg{width:84px;height:84px}
+.sb-game small{display:block;font-size:22px;letter-spacing:.2em;text-transform:uppercase;opacity:.55}.sb-game b{display:block;font-size:76px;line-height:1.05;font-weight:800;max-width:900px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sb-game span{font-size:26px;opacity:.6}
+.sb-clock{position:absolute;right:80px;top:50%;transform:translateY(-50%);text-align:right}.sb-clock b{display:block;font-size:170px;line-height:.95;font-weight:800;font-variant-numeric:tabular-nums}.sb-clock span{font-size:28px;opacity:.6}
+.sb-line{position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,transparent,var(--acc),transparent);animation:sbLine 4s ease-in-out infinite}
+@keyframes sbLine{0%,100%{opacity:.25}50%{opacity:1}}
+.hd-l{position:absolute;left:60px;top:60px;bottom:110px;width:520px;display:flex;flex-direction:column;justify-content:center;gap:14px}.hd-l .sb-ico{width:110px;height:110px}.hd-l .sb-ico svg{width:62px;height:62px}
+.hd-l b{font-size:48px;line-height:1.05;font-weight:800}.hd-ses{font-size:24px;opacity:.6;text-transform:uppercase;letter-spacing:.12em}
+.hd-c{position:absolute;left:640px;right:520px;top:60px;bottom:110px;display:flex;flex-direction:column;justify-content:center}.hd-c small,.hd-r small{font-size:20px;letter-spacing:.2em;text-transform:uppercase;opacity:.5}
+.hd-c b{font-size:54px;font-weight:800;line-height:1.1;margin-bottom:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hd-r{position:absolute;right:60px;top:60px;bottom:110px;width:420px;display:flex;flex-direction:column;justify-content:center;gap:22px;text-align:right}.hd-r b{display:block;font-size:64px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--acc)}
+.hd-st{position:absolute;left:60px;right:60px;bottom:44px;font-size:26px;letter-spacing:.06em;opacity:.8}
+.hd-rpm{position:absolute;left:0;right:0;bottom:0;height:16px;background:#ffffff12}.hd-rpm i{position:absolute;inset:0;background:linear-gradient(90deg,var(--acc),#fff);transform-origin:0 50%;transform:scaleX(0);transition:transform .06s linear}
+#kscreen.ignite .w{animation:wIn .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,500ms)}
+@keyframes wIn{from{opacity:0;transform:translateY(22px) scale(.94);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+.kign{position:absolute;left:0;right:0;top:50%;height:4px;margin-top:-2px;background:linear-gradient(90deg,transparent,var(--acc) 30%,#fff 50%,var(--acc) 70%,transparent);box-shadow:0 0 30px var(--acc),0 0 80px var(--acc);transform:scaleX(0);animation:kIgn 1.1s cubic-bezier(.3,.7,.2,1) forwards;pointer-events:none;z-index:5}
+@keyframes kIgn{0%{transform:scaleX(0);opacity:1}45%{transform:scaleX(1);opacity:1}100%{transform:scaleX(1) scaleY(60);opacity:0}}
+@media(prefers-reduced-motion:reduce){.sb-bg i,.sb-grid,.sb-line,#kscreen.ignite .w,.kign{animation:none}}
+
 #ktest{z-index:10;pointer-events:none}#ktest:empty{display:none}
 .tp-bars{display:flex;height:100%}.tp-bars i{flex:1}
 .tp-grid{position:absolute;inset:0;background:#000 linear-gradient(#ffffff40 2px,transparent 2px) 0 0/80px 80px,linear-gradient(90deg,#ffffff40 2px,transparent 2px) 0 0/80px 80px;outline:6px solid #ff3b30;outline-offset:-6px;color:#fff;font:700 40px Saira,sans-serif}
@@ -284,7 +313,7 @@ body.kiosk>:not(#kiosk){display:none!important}
  <div class="brand"><i></i><span>Cluster Studio</span></div><div class="sep"></div>
  <button class="prof" id="profBtn" aria-haspopup="true"></button>
  <div class="grow"></div>
- <button class="pri" id="updBtn" hidden style="background:#30d158;border-color:#30d158;color:#04210d"></button><div class="pill" id="status" data-s="off"><b></b><span>Planning mode</span></div>
+ <div class="gm" id="gmSw" hidden role="group" aria-label="Mode"><button data-gm="edit" title="Edit: the cluster and ring show what you're designing, with demo data">Edit</button><button data-gm="game" title="Game: the cluster and ring follow SimHub, using your saved setup">Game</button></div><button class="pri" id="updBtn" hidden style="background:#30d158;border-color:#30d158;color:#04210d"></button><div class="pill" id="status" data-s="off"><b></b><span>Planning mode</span></div>
  <button class="icon" id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"></button><button class="icon" id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"></button>
  <button class="icon" id="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"></button>
  <button class="icon" id="io" title="Import / export" aria-label="Import or export"></button>
@@ -623,9 +652,10 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
 }
 const PRESETS=TEMPLATES;
 const defTpl=gk=>{const t=TEMPLATES();return t.find(x=>x.game==gk)||t[t.length-1]};
-const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'glow',IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:false,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
+const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'glow',IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
 function norm(c){
- c=c||{};const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];
+ c=c||{};if(!c.DashKeep){c.AutoLaunchDash=true;c.DashKeep=true}   // 6.10: the cluster stays open by default
+const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];
  if(!Array.isArray(c.Profiles))c.Profiles=[];
  c.Profiles.forEach(p=>{p.Zones=p.Zones||[];p.ShiftColor=p.ShiftColor||[0,80,255];p.ShiftFlash=p.ShiftFlash||'zone';p.Game=p.Game||'Default';
   if(!p.Dash){const g=GAMES.find(g=>g.g.split('|').some(a=>a.toLowerCase()==p.Game.split('|')[0].toLowerCase()));p.Dash=JSON.parse(JSON.stringify(defTpl(g?g.k:'any').p.Dash))}
@@ -853,7 +883,19 @@ const W_=()=>WS_().find(w=>w.id==selW);
 const Z_=()=>P_().Zones[selZ];
 
 function commit(){syncAuto();const s=JSON.stringify(cfg);if(s==last)return;hist.push(last);if(hist.length>100)hist.shift();fut=[];last=s;persist()}
-let asT=0,saving=false;
+let asT=0,saving=false,gameMode=false,wasOpen=false,appInfo=null;
+// Edit: the cluster and ring show the design you're working on, with demo data. Game: they follow SimHub and the saved setup.
+function setGameMode(on,why){if(!LIVE)return;gameMode=on;const sw=$('#gmSw');if(sw){sw.hidden=false;sw.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.gm=='game')==on))}
+ if(on){clearTimeout(pvT);fetch('/api/preview/stop',{method:'POST',body:''}).catch(()=>{});toast(why||'Game mode: the cluster and ring follow SimHub and your saved setup')}else{pushPreview();toast('Edit mode: the cluster and ring show what you\'re designing')}status()}
+// version and updates, from the Cluster Studio app
+const inApp=()=>!!(window.chrome&&chrome.webview);
+window.csInfo=i=>{appInfo=i;const b=$('#updBtn');if(b&&!i.update)b.hidden=true;if(i.update)csUpdate(i.update);if(mode=='device'&&!document.activeElement?.closest('#side'))renderSide()};
+function appCard(d){const a=appInfo||{};if(!inApp())return'';
+ const st=a.state=='available'?'warn':a.state=='offline'?'bad':'ok',sub={available:`Update ${a.update} is ready`,latest:`Up to date${a.checked?' · checked '+a.checked:''}`,checking:'Checking for updates…',offline:'Couldn\'t reach GitHub'}[a.state]||`Version ${a.app||'?'}`;
+ return devCard('app',DEVSVG.sh,'Cluster Studio',st,sub,`<div class="kv"><span>App</span><b>v${esc(a.app||'?')}</b><span>Plugin</span><b>v${esc((d&&d.version)||'?')}</b>${a.update?`<span>Update</span><b>v${esc(a.update)} · ${esc(a.source||'')}</b>`:''}</div>
+  <div class="acts" style="display:grid;gap:6px">${a.update?`<button class="pri" data-app="update">Install ${esc(a.update)}</button>`:''}<button class="btn" data-app="checkupdate">Check for updates</button><button class="btn" data-app="pickfile">Install from file…</button></div>
+  <p class="p" style="margin-top:8px">Updates keep your setup and back it up first.</p>`)}
+
 function persist(){try{localStorage.setItem('clusterstudio',last);localStorage.setItem('clusterstudio_dirty',LIVE&&last!=saved?'1':'')}catch(e){}$('#save').dataset.dirty=last!=saved;
  if(LIVE&&last!=saved){clearTimeout(asT);asT=setTimeout(autoSave,800)}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;pushPreview();resubscribe()}
 function undo(){if(!hist.length)return;fut.push(last);last=hist.pop();cfg=JSON.parse(last);cur=Math.min(cur,cfg.Profiles.length-1);persist();render();toast('Undone')}
@@ -1032,7 +1074,7 @@ function renderInsp(){const I=$('#insp'),p=P_();
    <div style="margin-top:12px">${F('Offset',`<div class="step"><button class="btn" data-off="-1" aria-label="Offset down">−</button>${nm('g.RingOffset',cfg.RingOffset,1)}<button class="btn" data-off="1" aria-label="Offset up">+</button></div>`)}${tog('g.RingReverse',cfg.RingReverse,'Reverse direction')}</div>${LIVE?'':'<p class="p">The test pattern works when Cluster Studio is open on the rig PC.</p>'}</div>
   <div class="sec"><h3>Ring lighting</h3>${F(`Brightness`,`<input type="range" min="5" max="100" data-b="g.Brightness" data-t="num" value="${cfg.Brightness}">`)}${F('Flash speed',`<input type="range" min="2" max="16" data-b="g.FlashHz" data-t="num" value="${cfg.FlashHz}">`)}${F('No game',seg('g.IdleMode',cfg.IdleMode||'glow',[['glow','Glow'],['breathe','Breathe'],['off','Off']]))}${cfg.IdleMode=='off'?'':cp('g.IdleColor',cfg.IdleColor,1,'Idle colour')}${F('Ring sleeps',sleepSel('g.IdleOffMinutes',cfg.IdleOffMinutes))}${F('Fallback shift',`<div class="step">${nm('g.FallbackShiftPercent',cfg.FallbackShiftPercent,1)}<span class="p">% RPM</span></div>`)}</div>
   <div class="sec"><h3>Cluster screen</h3><button class="pri" style="width:100%" id="launch" ${LIVE?'':'disabled'}>${icon('launch')}Open on the 8.8″ screen</button><p class="p" id="launchMsg" style="margin-top:8px">${LIVE?'Opens the cluster full-screen on the 1920×480 display.':'Available when Cluster Studio is open on the rig PC.'}</p>
-   <div style="margin-top:8px">${tog('g.AutoLaunchDash',cfg.AutoLaunchDash,'Open automatically with SimHub')}${F('Screen sleeps',sleepSel('g.ScreenSleepMinutes',cfg.ScreenSleepMinutes))}<p class="p">With no game running it shows a clock, then goes black after this long. It wakes when a game starts.</p>${''}</div></div>
+   <div style="margin-top:8px">${tog('g.AutoLaunchDash',cfg.AutoLaunchDash,'Keep it open')}<p class="p" style="margin:4px 0 8px">Opens with SimHub, reopens if it closes, and comes back when a game starts.</p>${''}${F('Screen sleeps',sleepSel('g.ScreenSleepMinutes',cfg.ScreenSleepMinutes))}<p class="p">With no game running it shows a clock, then goes black after this long. It wakes when a game starts.</p>${''}</div></div>
   <div class="sec"><h3>Ports</h3>${F('Game UDP',nm('g.CustomUdpPort',cfg.CustomUdpPort,1))}${F('Studio',nm('g.EditorPort',cfg.EditorPort,1))}</div>`}
 }
 function profSec(){const p=P_(),det=LIVE&&live&&live._Running?live._Game:'';const has=det&&p.Game.split('|').some(a=>a.trim().toLowerCase()==det.toLowerCase());
@@ -1059,12 +1101,13 @@ function gameMatch(d){const g=live&&live._Running?live._Game:'';if(!g)return`<p 
  ${m&&name(m)==name(p.Game)?'':`<div class="acts"><button class="btn" data-usefor="${esc(g)}">Use ${name(p.Game)} for ${esc(g)}</button></div>`}`}
 function devicesPanel(){
  if(!LIVE)return`<div class="sec"><h3>Devices</h3><div class="coach">${icon('launch')}<span><b style="color:var(--ink)">Not connected to the rig</b><br>Open <b style="color:var(--ink)">Cluster Studio</b> from the Desktop or Start menu on the rig PC. It connects to the ring and screen through SimHub, the way L-Connect talks to its service.</span></div></div>
-  <div class="sec">${devCard('ring',DEVSVG.ring,'8.8″ LED ring','off','Offline')}${devCard('scr',DEVSVG.scr,'8.8″ display','off','Offline')}${devCard('sh',DEVSVG.sh,'SimHub','off','Offline')}</div>`;
+  <div class="sec">${appCard(null)}${devCard('ring',DEVSVG.ring,'8.8″ LED ring','off','Offline')}${devCard('scr',DEVSVG.scr,'8.8″ display','off','Offline')}${devCard('sh',DEVSVG.sh,'SimHub','off','Offline')}</div>`;
  const d=dev||{},r=d.ring||{},scr=(d.screens||[]).find(x=>x.cluster),u=d.udp||{};
  const rs=!dev?'off':r.connected?'ok':'bad',rsub=!dev?'Checking…':r.connected?`Connected · ${r.fps} updates/s`:(r.error||'Not found');
  const fx=[['normal','Live'],['identify','Identify'],['solid','Solid'],['chase','Chase'],['rainbow','Rainbow'],['breathe','Breathe']];
  const tp=[['','Off'],['id','Identify'],['grid','Grid'],['bars','Bars'],['white','White']];
  return`<div class="sec"><h3>Devices <span>${dev?'live':'…'}</span></h3>
+ ${appCard(d)}
  ${devCard('ring',DEVSVG.ring,'8.8″ LED ring',rs,rsub,`<div class="kv"><span>USB</span><b>0416:8050 · 60 LEDs</b><span>Brightness</span><b>${cfg.Brightness}%</b></div>
   <div class="fx">${fx.map(([k,l])=>`<button data-fx="${k}" aria-pressed="${ringFx==k}">${l}</button>`).join('')}</div>
   ${ringFx=='solid'||ringFx=='breathe'||ringFx=='chase'?`<div style="margin-top:8px">${SW.map(c=>`<button class="swb" data-fxc="${c}" style="width:22px;height:22px;min-height:22px;border-radius:50%;padding:0;margin-right:4px;background:${c};border:2px solid ${c==fxCol?'#fff':'#ffffff22'}" aria-label="${c}"></button>`).join('')}</div>`:''}
@@ -1074,6 +1117,7 @@ function devicesPanel(){
  ${devCard('scr',DEVSVG.scr,'8.8″ display',scr?'ok':dev?'warn':'off',scr?`${scr.width}×${scr.height} · ${scr.name}`:dev?'Not detected: switch it to secondary-screen mode':'Checking…',
   `<div class="kv"><span>Cluster window</span><b>${d.dashOpen?'Open':'Closed'}</b></div>
   <div class="acts">${d.dashOpen?`<button class="btn" data-dev="close">Close cluster</button><button class="btn" data-dev="open">Reopen</button>`:`<button class="pri" data-dev="open">Open cluster</button>`}</div>
+  <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Preview on the cluster</div><div class="fx"><button data-act="show-idle">Standby</button><button data-act="show-hold">Hold</button><button data-act="startup">Startup</button><button data-act="show-drive">Dash</button></div>
   <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Test pattern</div><div class="fx">${tp.map(([k,l])=>`<button data-tp="${k}" aria-pressed="${scrTest==k}">${l}</button>`).join('')}</div>`)}
  ${devCard('sh',DEVSVG.sh,'SimHub',dev?'ok':'off',dev?(d.game?`Game: ${d.game}`:'Running · no game'):'Checking…',`${gameMatch(d)}<div class="kv"><span>Plugin</span><b>v${esc(d.version||'?')}</b><span>Config</span><b title="${esc(d.config||'')}">${esc((d.config||'').split('\\').pop())}</b></div>`)}
  ${devCard('sd',DEVSVG.sd,'Stream Deck & buttons','ok','Web requests',`<p class="p" style="margin:0 0 8px">Add a <b style="color:var(--ink)">Website</b> or web-request action on a Stream Deck key with one of these addresses. Tap Test to try one.</p>
@@ -1184,12 +1228,13 @@ function allProps(c){const s=new Set([P+'Gear',P+'SpeedKmh',P+'Throttle',P+'Brak
 function resubscribe(){if(!LIVE)return;const k=allProps(cfg).join(',');if(k==subKey&&es)return;subKey=k;es&&es.close();
  es=new EventSource('/api/stream?p='+encodeURIComponent(k));es.onmessage=e=>{const was=live&&live._Running;live=JSON.parse(e.data);if(was!=live._Running){renderInsp();toast(live._Running?`${live._Game} detected`:'Game closed')}};es.onerror=()=>{live=null}}
 function previewBody(){if(testPat)return{Config:Object.assign({},cfg,{Profiles:[{Game:'cal',ShiftFlash:'off',ShiftColor:[0,0,0],Zones:[Z({Type:'flag',Start:1,Length:6,Property:'custom:cal',Colors:[[120,0,0]]}),Z({Type:'flag',Start:0,Length:1,Property:'custom:cal',Colors:[[255,255,255]]})]}]}),Profile:0};return{Config:cfg,Profile:cur,Page:curPage}}
-function pushPreview(){syncAuto();if(!LIVE)return;clearTimeout(pvT);pvT=setTimeout(()=>fetch('/api/preview',{method:'POST',body:JSON.stringify(previewBody())}).catch(()=>{}),90)}
-function pushSim(t){if(!LIVE||simBusy||(live&&live._Running))return;simBusy=true;fetch('/api/simtel',{method:'POST',body:JSON.stringify(testPat?{_RpmPct:0,_Shift:false,'custom:cal':1}:t)}).catch(()=>{}).finally(()=>simBusy=false)}
+function pushPreview(){syncAuto();if(!LIVE||gameMode)return;clearTimeout(pvT);pvT=setTimeout(()=>fetch('/api/preview',{method:'POST',body:JSON.stringify(previewBody())}).catch(()=>{}),90)}
+function pushSim(t){if(!LIVE||gameMode||simBusy||(live&&live._Running))return;simBusy=true;fetch('/api/simtel',{method:'POST',body:JSON.stringify(testPat?{_RpmPct:0,_Shift:false,'custom:cal':1}:t)}).catch(()=>{}).finally(()=>simBusy=false)}
 function status(){const s=$('#status');
  if(!LIVE){s.dataset.s='off';s.lastChild.textContent='Planning mode';s.title='Open the Cluster Studio app on the rig PC to edit the hardware live';return}
  if(!live){s.dataset.s='off';s.lastChild.textContent='Connecting to SimHub…';return}
- const ringBad=dev&&dev.ring&&!dev.ring.connected;s.dataset.s=ringBad?'off':live._Running?'game':'live';s.lastChild.textContent=(live._Running?`Live · ${live._Game}`:src=='test'?'Live · test bench':'Live · demo')+(ringBad?' · ring not connected':'');s.title=ringBad?(dev.ring.error||''):''}
+ if(live){const open=!!live._Open;if(open&&!wasOpen&&!gameMode)setGameMode(true,`${live._OpenGame||'A game'} started: switched to Game mode. Press Edit to tweak.`);wasOpen=open}
+ const ringBad=dev&&dev.ring&&!dev.ring.connected;s.dataset.s=ringBad?'off':live._Running?'game':'live';s.lastChild.textContent=(gameMode?(live._Open?`Game · ${live._OpenGame}${live._Phase=='drive'?'':' · '+(live._Hold||'hold')}`:'Game · waiting for a game'):live._Running?`Live · ${live._Game}`:src=='test'?'Live · test bench':'Live · demo')+(ringBad?' · ring not connected':'');s.title=ringBad?(dev.ring.error||''):''}
 // Cluster Studio (the app) found a newer ClusterStudio zip in Downloads
 window.csUpdate=v=>{const b=$('#updBtn');if(!b||!v)return;b.hidden=false;b.textContent='Install update '+v;b.title='A newer Cluster Studio zip is in your Downloads folder. Installing keeps your setup and backs it up first.'};
 document.addEventListener('click',e=>{if(e.target.closest('#updBtn')&&window.chrome&&chrome.webview){$('#updBtn').textContent='Updating…';chrome.webview.postMessage('update')}});
@@ -1198,7 +1243,7 @@ async function initLive(){if(!LOCAL)return;
  // changes that never reached SimHub last time (window closed, SimHub restarted for an update): bring them back
  let draft=null;try{if(localStorage.getItem('clusterstudio_dirty')=='1')draft=JSON.parse(localStorage.getItem('clusterstudio'))}catch(e){}
  if(draft&&Array.isArray(draft.Profiles)&&draft.Profiles.length){cfg=norm(draft);last=JSON.stringify(cfg);setTimeout(()=>toast('Restored your unsaved changes'),600)}
- LIVE=true;cur=0;$('#save').textContent='Saved';render();persist();setInterval(pushPreview,1500);setInterval(pollStatus,2000);pollStatus();toast('Connected to SimHub');
+ LIVE=true;cur=0;$('#save').textContent='Saved';setGameMode(false);if(inApp())chrome.webview.postMessage('info');render();persist();setInterval(pushPreview,1500);setInterval(pollStatus,2000);pollStatus();toast('Connected to SimHub');
  addEventListener('pagehide',()=>{if(navigator.sendBeacon){if(last!=saved)navigator.sendBeacon('/api/config',last);navigator.sendBeacon('/api/preview/stop','');navigator.sendBeacon('/api/screentest','')}})}
 // changes save to SimHub by themselves a moment after you make them
 async function autoSave(){if(!LIVE||saving||last==saved)return;saving=true;const b=$('#save'),body=last;b.textContent='Saving…';
@@ -1309,6 +1354,9 @@ function act(e){const b=e.target.closest('button');if(!b)return;const d=b.datase
  if(d.gdel){getB(d.gdel).pop();commit();after(true);return}
  if(d.zt){const z=Z_();z.Type=d.zt;if(d.zt=='flag'){z.Colors=[z.Colors[0]];if(!z.Property)z.Property=P+'TCActive'}if(d.zt=='rpm')z.Colors=[G,Y,R];commit();after(true);return}
  if(d.usefor){const al=p.Game.split('|');if(!al.some(a=>a.toLowerCase()==d.usefor.toLowerCase()))p.Game=al.concat(d.usefor).join('|');commit();render();save();toast(`${p.Game.split('|')[0]} now loads for ${d.usefor}`);return}
+ if(d.app){if(inApp()){if(d.app=='update')$('#updBtn').textContent='Updating…';chrome.webview.postMessage(d.app)}return}
+ if(d.act){if(gameMode){toast('Switch to Edit to preview screens');return}fetch('/api/action/'+d.act).then(()=>toast({'show-idle':'Showing the standby screen for 20 s','show-hold':'Showing the hold screen for 20 s',startup:'Playing the startup','show-drive':'Back to the dash'}[d.act])).catch(()=>{});return}
+ if(d.gm){setGameMode(d.gm=='game');return}
  if(d.brush){brush=d.brush;render();return}
  if(id=='revZ'){const z=Z_();if(z){z.Leds=zl(z).reverse();z.Reverse=false;commit();render()}return}
  if(id=='delZ'){p.Zones.splice(selZ,1);selZ=-1;brush='new';commit();render();toast('Zone deleted · Ctrl+Z to undo');return}
@@ -1376,21 +1424,73 @@ function boot(){
  new ResizeObserver(fit).observe($('#canvas'));initLive()}
 
 /* ---------- kiosk: the cluster on the 8.8" screen ---------- */
+// The cluster cycles through three screens:
+//  standby (no game open): animated backdrop, clock, and the game picked in SimHub
+//  hold (game open, not driving yet: menus, loading, paused, on the grid): car, track, session, best lap, a live rev bar
+//  dash (driving): the layout, brought in with a startup animation the first time you move
+const GNAME={FH4:'Forza Horizon 4',FH5:'Forza Horizon 5',FH6:'Forza Horizon 6',FM7:'Forza Motorsport 7',FM8:'Forza Motorsport',FM2023:'Forza Motorsport',
+ AssettoCorsa:'Assetto Corsa',AssettoCorsaCompetizione:'Assetto Corsa Competizione',ACC:'Assetto Corsa Competizione',AssettoCorsaEvo:'Assetto Corsa EVO',AssettoCorsaRally:'Assetto Corsa Rally',
+ BeamNgDrive:'BeamNG.drive',BeamNG:'BeamNG.drive',Wreckfest:'Wreckfest',Wreckfest2:'Wreckfest 2',IRacing:'iRacing',RFactor2:'rFactor 2',LMU:'Le Mans Ultimate',Automobilista2:'Automobilista 2',
+ DiRT2:'DiRT Rally 2.0',EAWRC23:'EA SPORTS WRC',F12024:'F1 24',F12025:'F1 25',RRRE:'RaceRoom',ProjectCars2:'Project CARS 2',AssettoCorsa2:'Assetto Corsa 2',GranTurismo7:'Gran Turismo 7',GT7:'Gran Turismo 7',ETS2:'Euro Truck Simulator 2',ATS:'American Truck Simulator'};
+const gameName=g=>!g?'':GNAME[g]||GNAME[String(g).replace(/[^A-Za-z0-9]/g,'')]||String(g).replace(/([a-z])([A-Z0-9])/g,'$1 $2');
+// simple original glyphs by kind of game (no logos)
+function gameGlyph(g){const n=String(g||'').toLowerCase();
+ const k=/horizon|fh\d|beamng|truck|ets|ats/.test(n)?'road':/wreck|combat|derby/.test(n)?'burst':/wrc|dirt|rally/.test(n)?'gravel':n?'flag':'wheel';
+ const P={road:'<path d="M34 6 L14 58 M30 6 L50 58" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/><path d="M32 14v6M32 28v8M32 44v10" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="50" cy="14" r="6" fill="currentColor" opacity=".5"/>',
+  burst:'<path d="M32 4l6 16 16-8-8 16 16 6-16 6 8 16-16-8-6 16-6-16-16 8 8-16-16-6 16-6-8-16 16 8z" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/><circle cx="32" cy="32" r="6" fill="currentColor"/>',
+  gravel:'<path d="M6 46c10-8 18 4 28-4s16-10 24-6" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="14" cy="22" r="4" fill="currentColor"/><circle cx="30" cy="16" r="3" fill="currentColor" opacity=".7"/><circle cx="46" cy="24" r="5" fill="currentColor" opacity=".5"/>',
+  flag:'<path d="M14 58V8" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M14 10h36v26H14z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 10h9v6.5h-9zM32 10h9v6.5h-9zM23 16.5h9V23h-9zM41 16.5h9V23h-9zM14 23h9v6.5h-9zM32 23h9v6.5h-9zM23 29.5h9V36h-9zM41 29.5h9V36h-9z" fill="currentColor"/>',
+  wheel:'<circle cx="32" cy="32" r="24" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="32" cy="32" r="6" fill="currentColor"/><path d="M10 30h16M38 30h16M32 38v18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>'}[k];
+ return`<svg viewBox="0 0 64 64" aria-hidden="true">${P}</svg>`}
+const lapT=v=>{v=Number(v);if(!(v>0))return'–';const m=Math.floor(v/60),s=v-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)};
+
 async function kiosk(){
- document.body.className='kiosk';const host=$('#kscreen');let kc=null,ver=-1,prof=-2,up=null,snap={},sub='',es2=null;
+ document.body.className='kiosk';const host=$('#kscreen');let kc=null,ver=-1,shown='',up=null,snap={},sub='',es2=null,lastPhase='',introSeq=null,introT=-1e9;
  const kt=$('#ktest');let tst='';const fitK=()=>{const s=Math.min(innerWidth/1920,innerHeight/480),tr=`translate(${(innerWidth-1920*s)/2}px,${(innerHeight-480*s)/2}px) scale(${s})`;host.style.transform=tr;kt.style.transform=tr};addEventListener('resize',fitK);fitK();
- async function load(){try{kc=norm(await(await fetch('/api/activeconfig',{cache:'no-store'})).json())}catch(e){kc=kc||fresh()}prof=-2;const k=allProps(kc).join(',');if(k!=sub){sub=k;es2&&es2.close();es2=new EventSource('/api/stream?p='+encodeURIComponent(k));es2.onmessage=onMsg;es2.onerror=()=>{}  /* keep showing the last values; the stream reconnects by itself */}}
+ async function load(){try{kc=norm(await(await fetch('/api/activeconfig',{cache:'no-store'})).json())}catch(e){kc=kc||fresh()}shown='';const k=allProps(kc).join(',');if(k!=sub){sub=k;es2&&es2.close();es2=new EventSource('/api/stream?p='+encodeURIComponent(k));es2.onmessage=onMsg;es2.onerror=()=>{}  /* keep showing the last values; the stream reconnects by itself */}}
  function onMsg(e){snap=JSON.parse(e.data);if(snap._CfgVer!=ver){ver=snap._CfgVer;load()}}
- function idle(){const d=(kc&&kc.Profiles.find(p=>/default/i.test(p.Game))||{Dash:theme('#ff3b30')}).Dash;host.style.background=d.bg;host.innerHTML=`<div class="idle"><b id="clk"></b><span>Waiting for a game…</span></div>`;up=()=>{const c=$('#clk');if(c)c.textContent=new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}}
+ const prof=i=>kc&&i>=0&&i<kc.Profiles.length?kc.Profiles[i]:null;
+ const deflt=()=>kc&&(kc.Profiles.find(p=>/^default/i.test(p.Game))||kc.Profiles[0]);
+ function skin(p){const d=(p||deflt()||{Dash:theme('#ff3b30')}).Dash;host.style.background=d.bg;host.style.color=d.text;host.style.fontFamily=FONTS[d.font]||FONTS['Saira Condensed'];host.style.setProperty('--acc',d.accent);host.style.setProperty('--wp',d.panel);return d}
+ function standby(p,g){skin(p);const nm=gameName(g);
+  host.innerHTML=`<div class="sb"><div class="sb-bg"><i></i><i></i><i></i></div><div class="sb-grid"></div>
+   <div class="sb-game"><div class="sb-ico">${gameGlyph(g)}</div><div><small>${nm?'Selected in SimHub':'Cluster Studio'}</small><b>${esc(nm||'Ready')}</b><span>${nm?'Start the game whenever you\'re ready':'Pick a game in SimHub'}</span></div></div>
+   <div class="sb-clock"><b class="clk"></b><span class="dte"></span></div><div class="sb-line"></div></div>`;
+  const c=host.querySelector('.clk'),dt=host.querySelector('.dte');
+  up=()=>{const n=new Date();c.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});dt.textContent=n.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}}
+ function hold(p,g){skin(p);
+  host.innerHTML=`<div class="hd"><div class="sb-bg dim"><i></i><i></i><i></i></div>
+   <div class="hd-l"><div class="sb-ico">${gameGlyph(g)}</div><b>${esc(gameName(g)||'Game')}</b><span class="hd-ses"></span></div>
+   <div class="hd-c"><small>Car</small><b class="hd-car">–</b><small>Track</small><b class="hd-trk">–</b></div>
+   <div class="hd-r"><div><small>Best lap</small><b class="hd-best">–</b></div><div><small>Position</small><b class="hd-pos">–</b></div></div>
+   <div class="hd-st"></div><div class="hd-rpm"><i></i></div></div>`;
+  const q=s=>host.querySelector(s),car=q('.hd-car'),trk=q('.hd-trk'),ses=q('.hd-ses'),best=q('.hd-best'),pos=q('.hd-pos'),st=q('.hd-st'),bar=q('.hd-rpm i');
+  const MSG={paused:'Paused',menu:'In the menus',replay:'Watching a replay',loading:'Loading…',grid:'Ready · the dash starts when you move'};
+  up=t=>{car.textContent=t._Car||'–';trk.textContent=t._Track||'–';ses.textContent=t._Session||'';best.textContent=lapT(t._Best);pos.textContent=t._Pos>0?'P'+Math.round(t._Pos):'–';
+   st.textContent=t._Forced?'Preview: hold screen':MSG[t._Hold]||'Getting ready…';bar.style.transform=`scaleX(${Math.max(0,Math.min(1,(t._RpmPct||0)/100))})`}}
+ function dash(p,pg){up=buildDash(host,p,false,pg);host.appendChild(ktoast)}
+ function intro(now){introT=now;host.classList.remove('ignite');void host.offsetWidth;
+  [...host.querySelectorAll('.w')].forEach(w=>w.style.setProperty('--d',(450+parseFloat(w.style.left||0)/1920*650|0)+'ms'));
+  host.classList.add('ignite');const l=document.createElement('div');l.className='kign';host.appendChild(l);setTimeout(()=>{host.classList.remove('ignite');l.remove()},2600)}
  await load();
- let kpage=-1,ktT=0,kAsleep=false;const ksl=document.createElement('div');ksl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:99';document.body.appendChild(ksl);const ktoast=document.createElement('div');ktoast.className='ktoast';ktoast.style.opacity=0;
- (function loop(now){const want=kc&&(snap._Running||snap._Sim)&&snap._Profile>=0&&snap._Profile<kc.Profiles.length?snap._Profile:-1;
-  const pgi=want<0?0:(((snap._Page||0)%kc.Profiles[want].Dash.pages.length)+kc.Profiles[want].Dash.pages.length)%kc.Profiles[want].Dash.pages.length;
-  if(want!=prof||pgi!=kpage){const pageOnly=want==prof&&want>=0;prof=want;kpage=pgi;if(want<0)idle();else{up=buildDash(host,kc.Profiles[want],false,pgi);host.appendChild(ktoast);if(pageOnly){ktoast.textContent=kc.Profiles[want].Dash.pages[pgi].name;ktT=now}}}
+ let ktT=0,kAsleep=false;const ksl=document.createElement('div');ksl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:99';document.body.appendChild(ksl);const ktoast=document.createElement('div');ktoast.className='ktoast';ktoast.style.opacity=0;
+ (function loop(now){
+  // which screen: Edit mode (studio sending demo data) always shows the dash unless a preview was asked for
+  let phase=snap._Phase||(snap._Running?'drive':'idle');if(snap._Sim&&!snap._Forced)phase='drive';if(phase=='drive'&&!prof(snap._Profile))phase=snap._Open?'menu':'idle';
+  const pi=phase=='drive'?snap._Profile:snap._Forced?snap._Profile:snap._SelProfile,p=prof(pi);
+  const pages=p?p.Dash.pages.length:1,pgi=phase=='drive'?(((snap._Page||0)%pages)+pages)%pages:0;
+  const g=phase=='idle'?(snap._Forced?(p&&p.Game.split('|')[1])||'':snap._Selected):snap._OpenGame||(p&&p.Game.split('|')[1])||'';
+  const key=phase+':'+pi+':'+pgi+':'+g;
+  if(key!=shown){const pageOnly=shown.startsWith('drive:'+pi+':')&&phase=='drive';shown=key;
+   if(phase=='idle')standby(p,g);else if(phase=='menu')hold(p,g);else{dash(p,pgi);if(pageOnly){ktoast.textContent=p.Dash.pages[pgi].name;ktT=now}else if(lastPhase&&lastPhase!='drive'&&!snap._Sim)intro(now)}
+   lastPhase=phase}
+  if(introSeq==null)introSeq=snap._Intro;else if(snap._Intro!=null&&snap._Intro!=introSeq){introSeq=snap._Intro;if(phase=='drive'){dash(p,pgi);intro(now)}}
   ktoast.style.opacity=now-ktT<1100?1:0;
   const want2=snap._ScreenTest||'';if(want2!=tst){tst=want2;kt.innerHTML=testPattern(tst)}
-  const sm=kc&&+kc.ScreenSleepMinutes||0,asleep=want<0&&sm>0&&(snap._IdleSec||0)>=sm*60;if(asleep!=kAsleep){kAsleep=asleep;ksl.style.opacity=asleep?1:0}
-  up&&up(snap,Math.floor(now*(kc?kc.FlashHz:8)*2/1000)%2==0);requestAnimationFrame(loop)})(performance.now());
+  const sm=kc&&+kc.ScreenSleepMinutes||0,asleep=phase=='idle'&&!snap._Forced&&sm>0&&(snap._IdleSec||0)>=sm*60;if(asleep!=kAsleep){kAsleep=asleep;ksl.style.opacity=asleep?1:0}
+  // startup: needles and bars sweep up and back while the widgets arrive
+  let t=snap;const it=(now-introT)/1000;if(phase=='drive'&&it<1.9&&it>.45){const k=Math.sin(Math.PI*Math.min(1,(it-.45)/1.3));t=Object.assign({},snap,{_RpmPct:k*100,[P+'Rpms']:k*(Number(snap[P+'MaxRpm'])||8000),_Shift:false})}
+  up&&up(t,Math.floor(now*(kc?kc.FlashHz:8)*2/1000)%2==0);requestAnimationFrame(loop)})(performance.now());
 }
 
 function testPattern(m){

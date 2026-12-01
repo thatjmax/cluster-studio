@@ -41,6 +41,16 @@ namespace LianLiRing
         byte[] _page;
         int _port;
         Process _dash;
+        DateTime _dashLaunched = DateTime.MinValue;
+        internal volatile bool UserClosedDash;
+
+        // the cluster window is up (or was started in the last 20 s and is still opening)
+        internal bool DashAlive()
+        {
+            if ((DateTime.Now - _dashLaunched).TotalSeconds < 20) return true;
+            try { if (_dash != null && !_dash.HasExited) return true; } catch { }
+            try { return Process.GetProcessesByName("ClusterStudio").Any(p => p.MainWindowTitle == "Cluster Dash"); } catch { return false; }
+        }
 
         public EditorServer(LianLiRingPlugin p) { _p = p; }
 
@@ -97,7 +107,7 @@ namespace LianLiRing
         internal static void NoInherit(Socket s) { try { SetHandleInformation(s.Handle, 1, 0); } catch { } }
 
         int _acceptErrors, _wdFails;
-        DateTime _lastBackup = DateTime.MinValue;
+        DateTime _lastBackup = DateTime.MinValue, _lastSaveLog = DateTime.MinValue;
 
         string BackupDir => Path.Combine(Path.GetDirectoryName(_p.ConfigPath) ?? "", "LianLiRing", "backups");
 
@@ -237,8 +247,14 @@ namespace LianLiRing
                         if (cfg?.Profiles == null) { Send(ns, 400, "text/plain", Encoding.UTF8.GetBytes("bad config")); return; }
                         Backup(false);
                         string tmp = _p.ConfigPath + ".tmp";       // write then swap, so a crash mid-save can't leave a broken file
-                        File.WriteAllText(tmp, body);              // raw, so screen layouts are kept
-                        if (File.Exists(_p.ConfigPath)) File.Replace(tmp, _p.ConfigPath, null); else File.Move(tmp, _p.ConfigPath);
+                        // raw body, so screen layouts are kept
+                        try
+                        {
+                            File.WriteAllText(tmp, body);
+                            if (File.Exists(_p.ConfigPath)) File.Replace(tmp, _p.ConfigPath, null); else File.Move(tmp, _p.ConfigPath);
+                        }
+                        catch (Exception e) { _p.LogLine("Config save failed: " + e.Message); Send(ns, 500, "text/plain", Encoding.UTF8.GetBytes(e.Message)); continue; }
+                        if ((DateTime.Now - _lastSaveLog).TotalSeconds > 60) { _lastSaveLog = DateTime.Now; _p.LogLine("Config saved (" + cfg.Profiles.Count + " profiles, ring offset " + cfg.RingOffset + (cfg.RingReverse ? ", reversed" : "") + ")"); }
                         Json(ns, "{\"ok\":true}");
                     }
                     else if (method == "POST" && path == "/api/preview")
@@ -268,9 +284,10 @@ namespace LianLiRing
                         Json(ns, "{\"ok\":true}");
                     }
                     else if (method == "POST" && path == "/api/launch")
-                        Json(ns, js.Serialize(new { message = LaunchDash() }));
+                    { UserClosedDash = false; Json(ns, js.Serialize(new { message = LaunchDash() })); }
                     else if (method == "POST" && path == "/api/closedash")
                     {
+                        UserClosedDash = true;   // stays closed until you open it again or a game starts
                         try { if (_dash != null && !_dash.HasExited) _dash.Kill(); } catch { }
                         try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }
                         Json(ns, "{\"ok\":true}");
@@ -370,7 +387,7 @@ namespace LianLiRing
             double udpAge = _p.UdpLast == DateTime.MinValue ? -1 : (DateTime.Now - _p.UdpLast).TotalSeconds;
             return new
             {
-                version = "6.9",
+                version = "6.10",
                 ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
                 screens,
                 dashOpen,
@@ -394,6 +411,7 @@ namespace LianLiRing
                 try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }
                 try { if (_dash != null && !_dash.HasExited) _dash.Kill(); } catch { }
                 _dash = Process.Start(new ProcessStartInfo(exe, "--dash") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+                _dashLaunched = DateTime.Now;
                 _p.LogLine("Cluster launched on " + target.DeviceName + " " + target.Bounds);
                 return "Cluster opened on the " + target.Bounds.Width + "×" + target.Bounds.Height + " screen.";
             }
@@ -457,7 +475,7 @@ namespace LianLiRing
 
         static void Send(NetworkStream ns, int code, string type, byte[] body)
         {
-            string status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : "Not Found";
+            string status = code == 200 ? "OK" : code == 400 ? "Bad Request" : code == 403 ? "Forbidden" : code == 500 ? "Server Error" : "Not Found";
             var head = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " " + status + "\r\nContent-Type: " + type +
                 "\r\nContent-Length: " + body.Length + "\r\nCache-Control: no-store\r\nConnection: keep-alive\r\nKeep-Alive: timeout=30\r\n\r\n");
             ns.Write(head, 0, head.Length);

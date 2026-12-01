@@ -66,7 +66,7 @@ namespace LianLiRing
         public int ScreenSleepMinutes { get; set; } = 0;     // cluster screen goes black after this long with no game; 0 = never
         public int CustomUdpPort { get; set; } = 34567;     // 0 = off
         public int EditorPort { get; set; } = 34568;        // editor at http://localhost:34568
-        public bool AutoLaunchDash { get; set; } = false;   // open the cluster on the 8.8" screen when SimHub starts
+        public bool AutoLaunchDash { get; set; } = true;    // keep the cluster open on the 8.8" screen while SimHub runs   // open the cluster on the 8.8" screen when SimHub starts
         public List<Profile> Profiles { get; set; } = new List<Profile>();
     }
 
@@ -111,8 +111,31 @@ namespace LianLiRing
             _worker.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
-            Log("Plugin started (v6.9)");
-            if (_c.AutoLaunchDash) new Thread(() => { Thread.Sleep(3000); _server.LaunchDash(); }) { IsBackground = true }.Start();
+            Log("Plugin started (v6.10)");
+            DashWanted = true;
+            new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
+        }
+
+        // Keeps the cluster window open: at SimHub start, whenever a game starts, and again if it closes or crashes.
+        // If you close it yourself it stays closed until the next game starts.
+        void DashKeeper()
+        {
+            Thread.Sleep(3000);
+            while (_running)
+            {
+                try
+                {
+                    var c = _c;
+                    if (c != null && c.AutoLaunchDash && DashWanted && !_server.UserClosedDash && !_server.DashAlive())
+                    {
+                        string msg = _server.LaunchDash();
+                        if (msg != _lastDashMsg) { _lastDashMsg = msg; Log("Cluster window: " + msg); }
+                        if (!msg.StartsWith("Cluster opened")) for (int i = 0; i < 250 && _running; i++) Thread.Sleep(100);   // no screen yet: check again in ~30 s
+                    }
+                }
+                catch (Exception e) { Log("Cluster window: " + e.Message); }
+                for (int i = 0; i < 50 && _running; i++) Thread.Sleep(100);
+            }
         }
 
         public void End(PluginManager pluginManager)
@@ -157,6 +180,12 @@ namespace LianLiRing
 
             bool running = data.GameRunning && data.NewData != null;
             string game = running ? (data.GameName ?? "") : "";
+            bool open = data.GameRunning;   // the game is open, even if it isn't sending car data yet (menus, loading)
+            string openGame = open ? (data.GameName ?? "") : "";
+            string selected = Str(pm, "DataCorePlugin.CurrentGame") ?? data.GameName ?? "";   // the game picked in SimHub
+            string phase = Phase(pm, open, running);
+            if (open && openGame != _lastOpenGame) { _lastOpenGame = openGame; DashWanted = true; if (_server != null) _server.UserClosedDash = false; }   // a game started: make sure the cluster is up
+            if (!open) _lastOpenGame = "";
             var pv = Preview;
             if (pv != null && Environment.TickCount - pv.Tick > 4000) { Preview = pv = null; BumpCfg(); }
             var st = SimTel;
@@ -215,6 +244,19 @@ namespace LianLiRing
             var testFrame = RawFrame;
             if (testFrame != null && Environment.TickCount - RawTick < 1500)
                 for (int i = 0; i < Leds && i < testFrame.Length; i++) frame[i] = Scale(testFrame[i], c);
+            // ignition: a quick sweep around the ring when you set off
+            int sinceDrive = Environment.TickCount - _driveStart;
+            if (sinceDrive < 1300 && p != null && (phase == "drive" || sim))
+            {
+                double t = sinceDrive / 1300.0, k = t < 0.5 ? t / 0.5 : 1 - (t - 0.5) / 0.5;
+                int lit = (int)Math.Round(k * Leds);
+                var col = Scale(p.ShiftColor ?? new[] { 255, 255, 255 }, c);
+                for (int i = 0; i < Leds; i++)
+                {
+                    int phys = (((c.RingReverse ? -i : i) + c.RingOffset) % Leds + Leds) % Leds;
+                    frame[phys] = i < lit ? col : new byte[3];
+                }
+            }
             if (RingOff) frame = Blank();
             lock (_lock) { _frame = frame; _dirty = true; }
 
@@ -225,7 +267,15 @@ namespace LianLiRing
                 ["_Profile"] = pIndex, ["_CfgVer"] = CfgVer, ["_RpmPct"] = Math.Round(rpmPct, 2), ["_Shift"] = shift,
                 ["_Matched"] = running ? FindProfile(_c, game)?.Game : null, ["_ScreenTest"] = ScreenTest,
                 ["_Page"] = pv != null ? pv.Page : Page, ["_FxOff"] = FxOff, ["_RingOff"] = RingOff,
-                ["_IdleSec"] = idle ? (int)((Environment.TickCount - _idleSince) / 1000) : 0, ["_RingAsleep"] = RingAsleep
+                ["_IdleSec"] = idle ? (int)((Environment.TickCount - _idleSince) / 1000) : 0, ["_RingAsleep"] = RingAsleep,
+                ["_Phase"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000 ? ForcePhase : phase,
+                ["_Hold"] = _hold, ["_Intro"] = IntroSeq, ["_Forced"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000,
+                ["_Best"] = open ? Plain(pm, "DataCorePlugin.GameData.BestLapTime") : null,
+                ["_Pos"] = open ? Plain(pm, "DataCorePlugin.GameData.Position") : null, ["_Open"] = open, ["_OpenGame"] = openGame, ["_Selected"] = selected,
+                ["_SelProfile"] = ProfileIndex(c, open ? openGame : selected),
+                ["_Car"] = open ? Str(pm, "DataCorePlugin.GameData.CarModel") : null,
+                ["_Track"] = open ? Str(pm, "DataCorePlugin.GameData.TrackName") : null,
+                ["_Session"] = open ? Str(pm, "DataCorePlugin.GameData.SessionTypeName") : null
             };
             if (sim) { foreach (var kv in st) if (!kv.Key.StartsWith("_")) snap[kv.Key] = kv.Value; }
             else if (running)
@@ -240,6 +290,53 @@ namespace LianLiRing
             }
             Snapshot = snap;
             Interlocked.Increment(ref SnapSeq);
+        }
+
+        // idle: no game open | menu: open but not driving (menus, loading, paused, on the grid before moving) | drive
+        string _phase = "idle", _lastOpenGame = "", _phaseTrack = "";
+        int _driveStart = -100000, _driveLast;
+        bool _drove;
+        internal volatile bool DashWanted;
+        internal volatile int IntroSeq;
+        internal volatile string ForcePhase;
+        internal int ForceTick;
+        string _hold = "";   // why we're on the hold screen: paused, menu, replay, loading, grid
+        string _lastDashMsg;
+
+        string Phase(PluginManager pm, bool open, bool running)
+        {
+            int now = Environment.TickCount;
+            if (!open) { _drove = false; _phaseTrack = ""; return _phase = "idle"; }
+            string track = Str(pm, "DataCorePlugin.GameData.TrackName") ?? "";
+            if (track != _phaseTrack) { _phaseTrack = track; _drove = false; }   // new event: hold screen again until you set off
+            bool paused = Truthy(pm, "DataCorePlugin.GamePaused"), menu = Truthy(pm, "DataCorePlugin.GameInMenu"), replay = Truthy(pm, "DataCorePlugin.GameReplay");
+            bool stopped = !running || paused || menu || replay;
+            _hold = !running ? "loading" : paused ? "paused" : menu ? "menu" : replay ? "replay" : "grid";
+            string next;
+            if (stopped) next = _phase == "drive" && now - _driveLast < 4000 ? "drive" : "menu";   // ride out short blips
+            else if (_drove || Num(pm, "DataCorePlugin.GameData.SpeedKmh") > 3) next = "drive";
+            else next = "menu";
+            if (next == "drive") { if (_phase != "drive") _driveStart = now; _driveLast = now; if (!stopped) _drove = true; }
+            return _phase = next;
+        }
+
+        static string Str(PluginManager pm, string prop)
+        {
+            try { var v = pm.GetPropertyValue(prop); var s = v == null ? null : Convert.ToString(v, CultureInfo.InvariantCulture); return string.IsNullOrWhiteSpace(s) ? null : s; }
+            catch { return null; }
+        }
+
+        static bool Truthy(PluginManager pm, string prop)
+        {
+            try { var v = pm.GetPropertyValue(prop); return v is bool b ? b : (TryD(v, out var d) && d != 0); }
+            catch { return false; }
+        }
+
+        int ProfileIndex(Config c, string g)
+        {
+            if (string.IsNullOrEmpty(g) || c?.Profiles == null) return -1;
+            var p = FindProfile(c, g);
+            return p == null ? -1 : c.Profiles.IndexOf(p);
         }
 
         static double SimNum(Dictionary<string, object> st, string key)
@@ -280,7 +377,11 @@ namespace LianLiRing
                 case "brightness": _c.Brightness = Math.Max(0, Math.Min(100, v)); break;
                 case "ring-toggle": RingOff = !RingOff; break;
                 case "effects-toggle": FxOff = !FxOff; break;
-                default: return new { ok = false, error = "Unknown action. Try page-next, page-prev, page?value=2, brightness-up, brightness-down, ring-toggle, effects-toggle" };
+                case "startup": IntroSeq++; _driveStart = Environment.TickCount; break;          // replay the startup animation
+                case "show-idle": ForcePhase = "idle"; ForceTick = Environment.TickCount; break;   // preview a screen for 20 s
+                case "show-hold": ForcePhase = "menu"; ForceTick = Environment.TickCount; break;
+                case "show-drive": ForcePhase = null; break;
+                default: return new { ok = false, error = "Unknown action. Try page-next, page-prev, page?value=2, brightness-up, brightness-down, ring-toggle, effects-toggle, startup, show-idle, show-hold, show-drive" };
             }
             Interlocked.Increment(ref SnapSeq);
             return new { ok = true, action = name, page = Page + 1, brightness = _c.Brightness, ringOff = RingOff, effectsOff = FxOff };
