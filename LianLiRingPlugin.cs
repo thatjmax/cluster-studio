@@ -111,7 +111,7 @@ namespace LianLiRing
             _worker.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
-            Log("Plugin started (v6.8)");
+            Log("Plugin started (v6.9)");
             if (_c.AutoLaunchDash) new Thread(() => { Thread.Sleep(3000); _server.LaunchDash(); }) { IsBackground = true }.Start();
         }
 
