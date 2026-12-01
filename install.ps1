@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.17'
+$version = '6.18'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 
@@ -100,7 +100,20 @@ New-Item -ItemType Directory -Force "$dir\x86", "$dir\x64" | Out-Null
 Copy-Item "$here\bin\Release\net48\LianLiRing.dll" $SimHub -Force
 Copy-Item "$here\libusb\x86\libusb-1.0.dll" "$dir\x86\" -Force
 Copy-Item "$here\libusb\x64\libusb-1.0.dll" "$dir\x64\" -Force
-Copy-Item "$appBin\*" $dir -Recurse -Force
+# Antivirus can leave the old ClusterStudio.exe locked or with its permissions stripped. Take it back, then replace it.
+Get-Process ClusterStudio -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 800
+try { Copy-Item "$appBin\*" $dir -Recurse -Force }
+catch {
+  Write-Host '  The old app file is locked. Taking back its permissions and trying again...' -ForegroundColor Yellow
+  takeown /f "$dir" /r /d y 2>&1 | Out-Null
+  icacls "$dir" /reset /t /c /q 2>&1 | Out-Null
+  $old = Join-Path $dir 'ClusterStudio.exe'
+  if (Test-Path $old) { try { Rename-Item $old ("ClusterStudio.old-" + (Get-Date -Format 'yyyyMMddHHmmss') + ".exe") -Force } catch { } }
+  try { Copy-Item "$appBin\*" $dir -Recurse -Force }
+  catch { Fail "Windows still won't let the old ClusterStudio.exe in $dir be replaced.`nRestart the PC (that releases any lock), then run this again. If it still fails, check Bitdefender's Quarantine for ClusterStudio.exe." }
+}
+Get-ChildItem $dir -Filter 'ClusterStudio.old-*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
 Copy-Item "$here\update.ps1" $dir -Force
 Copy-Item "$here\ClusterStudio.ico", "$here\uninstall.ps1" $dir -Force
 # tidy up files from older versions
