@@ -51,6 +51,13 @@ namespace LianLiRing
         public string ShiftFlash { get; set; } = "all";    // all | zone | off
         public int[] ShiftColor { get; set; } = { 0, 80, 255 };
         public List<Zone> Zones { get; set; } = new List<Zone>();
+        public DashInfo Dash { get; set; }                 // only the bits the plugin needs; the studio keeps the rest
+    }
+
+    public class DashInfo
+    {
+        public string accent { get; set; }
+        public string bg { get; set; }
     }
 
     public class Config
@@ -59,9 +66,10 @@ namespace LianLiRing
         public bool RingReverse { get; set; } = false;
         public int Brightness { get; set; } = 100;
         public int FlashHz { get; set; } = 8;
-        public double FallbackShiftPercent { get; set; } = 97;
+        public double FallbackShiftPercent { get; set; } = 97;   // "Shift at": % of the rev limit that counts as time to shift
+        public double AmbientSpeed { get; set; } = 1;           // standby ring/screen colour drift speed
         public int[] IdleColor { get; set; } = { 20, 0, 40 };
-        public string IdleMode { get; set; } = "glow";      // no game running: glow | breathe | off
+        public string IdleMode { get; set; } = "ambient";   // no game running: ambient (matches the standby screen) | glow | breathe | off
         public int IdleOffMinutes { get; set; } = 0;         // ring sleeps (goes dark) after this long with no game; 0 = never
         public int ScreenSleepMinutes { get; set; } = 0;     // cluster screen goes black after this long with no game; 0 = never
         public int CustomUdpPort { get; set; } = 34567;     // 0 = off
@@ -111,7 +119,7 @@ namespace LianLiRing
             _worker.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
-            Log("Plugin started (v6.12)");
+            Log("Plugin started (v6.13)");
             DashWanted = true;
             new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
         }
@@ -213,6 +221,23 @@ namespace LianLiRing
             {
                 string mode = (c.IdleMode ?? "glow").ToLowerInvariant();
                 if (RingAsleep || mode == "off") Fill(frame, new[] { 0, 0, 0 }, c);
+                else if (mode == "ambient")
+                {
+                    // slow lava-lamp drift in the colours of the selected game's dash, like the standby screen
+                    var sp = FindProfile(c, open ? openGame : selected);
+                    int[] a = Hex(sp?.Dash?.accent) ?? c.IdleColor ?? new[] { 255, 59, 48 };
+                    double t = Environment.TickCount / 1000.0 * Math.Max(0.1, c.AmbientSpeed);
+                    for (int i = 0; i < Leds; i++)
+                    {
+                        double u = i / (double)Leds * Math.PI * 2;
+                        double k = 0.55 * (0.5 + 0.5 * Math.Sin(u + t * 0.35)) + 0.45 * (0.5 + 0.5 * Math.Sin(2 * u - t * 0.23 + 1.3));
+                        double hi = Math.Max(0, Math.Sin(u * 3 + t * 0.17) - 0.75) * 2.4;   // the odd brighter blob
+                        double lv = 0.08 + 0.92 * k * k;
+                        var col = new[] { Clamp255(a[0] * lv + 255 * hi * 0.35), Clamp255(a[1] * lv + 255 * hi * 0.35), Clamp255(a[2] * lv + 255 * hi * 0.35) };
+                        int phys = (((c.RingReverse ? -i : i) + c.RingOffset) % Leds + Leds) % Leds;
+                        frame[phys] = Scale(col, c);
+                    }
+                }
                 else if (mode == "breathe")
                 {
                     double k = 0.15 + 0.85 * (0.5 + 0.5 * Math.Sin(Environment.TickCount / 1000.0 * 1.6));
@@ -269,7 +294,7 @@ namespace LianLiRing
                 ["_Page"] = pv != null ? pv.Page : Page, ["_FxOff"] = FxOff, ["_RingOff"] = RingOff,
                 ["_IdleSec"] = idle ? (int)((Environment.TickCount - _idleSince) / 1000) : 0, ["_RingAsleep"] = RingAsleep,
                 ["_Phase"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000 ? ForcePhase : phase,
-                ["_Hold"] = _hold, ["_Intro"] = IntroSeq, ["_Forced"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000,
+                ["_Hold"] = _hold, ["_Mode"] = RaceMode(pm, running), ["_Intro"] = IntroSeq, ["_Forced"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000,
                 ["_Best"] = open ? Plain(pm, "DataCorePlugin.GameData.BestLapTime") : null,
                 ["_Pos"] = open ? Plain(pm, "DataCorePlugin.GameData.Position") : null, ["_Open"] = open, ["_OpenGame"] = openGame, ["_Selected"] = selected,
                 ["_SelProfile"] = ProfileIndex(c, open ? openGame : selected),
@@ -303,21 +328,46 @@ namespace LianLiRing
         string _hold = "";   // why we're on the hold screen: paused, menu, replay, loading, grid
         string _lastDashMsg;
 
+        // drive as soon as the car is loaded and sending data; pauses and replays stay on the dash.
+        // menu = game open but no car yet (title screen, loading a race, event menus)
         string Phase(PluginManager pm, bool open, bool running)
         {
             int now = Environment.TickCount;
-            if (!open) { _drove = false; _phaseTrack = ""; return _phase = "idle"; }
-            string track = Str(pm, "DataCorePlugin.GameData.TrackName") ?? "";
-            if (track != _phaseTrack) { _phaseTrack = track; _drove = false; }   // new event: hold screen again until you set off
-            bool paused = Truthy(pm, "DataCorePlugin.GamePaused"), menu = Truthy(pm, "DataCorePlugin.GameInMenu"), replay = Truthy(pm, "DataCorePlugin.GameReplay");
-            bool stopped = !running || paused || menu || replay;
-            _hold = !running ? "loading" : paused ? "paused" : menu ? "menu" : replay ? "replay" : "grid";
+            if (!open) { _drove = false; _phaseTrack = ""; _hold = ""; return _phase = "idle"; }
+            bool menu = Truthy(pm, "DataCorePlugin.GameInMenu");
+            string track = running ? Str(pm, "DataCorePlugin.GameData.TrackName") ?? "" : _phaseTrack;
+            if (track != _phaseTrack) { _phaseTrack = track; }
             string next;
-            if (stopped) next = _phase == "drive" && now - _driveLast < 4000 ? "drive" : "menu";   // ride out short blips
-            else if (_drove || Num(pm, "DataCorePlugin.GameData.SpeedKmh") > 3) next = "drive";
-            else next = "menu";
-            if (next == "drive") { if (_phase != "drive") _driveStart = now; _driveLast = now; if (!stopped) _drove = true; }
+            if (!running || menu) next = _phase == "drive" && now - _driveLast < 2500 ? "drive" : "menu";   // ride out short blips
+            else next = "drive";
+            _hold = next == "menu" ? (_drove ? "between" : "loading") : "";
+            if (next == "drive") { if (_phase != "drive") _driveStart = now; _driveLast = now; _drove = true; }
             return _phase = next;
+        }
+
+        // race | free roam | qualify | practice | time trial | hot lap ... from the game's session type, or for games that don't say (Forza), from whether you have a race position
+        string RaceMode(PluginManager pm, bool running)
+        {
+            if (!running) return "";
+            string st = (Str(pm, "DataCorePlugin.GameData.SessionTypeName") ?? "").Trim().ToLowerInvariant();
+            if (st.Contains("qual")) return "qualify";
+            if (st.Contains("practice") || st.Contains("warm")) return "practice";
+            if (st.Contains("hot") || st.Contains("time trial") || st.Contains("timetrial") || st.Contains("time attack")) return "time trial";
+            if (st.Contains("drift")) return "drift";
+            if (st.Contains("race")) return "race";
+            double pos = Num(pm, "DataCorePlugin.GameData.Position");
+            return pos > 0 ? "race" : "free roam";
+        }
+
+        static int Clamp255(double v) => (int)Math.Max(0, Math.Min(255, v));
+
+        static int[] Hex(string h)
+        {
+            if (string.IsNullOrEmpty(h)) return null;
+            h = h.Trim().TrimStart('#');
+            if (h.Length == 3) h = new string(new[] { h[0], h[0], h[1], h[1], h[2], h[2] });
+            if (h.Length < 6 || !int.TryParse(h.Substring(0, 6), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int v)) return null;
+            return new[] { (v >> 16) & 255, (v >> 8) & 255, v & 255 };
         }
 
         static string Str(PluginManager pm, string prop)
@@ -433,19 +483,44 @@ namespace LianLiRing
 
         static string Norm(string s) => new string((s ?? "").ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
+        // Shift lights: SimHub's RPM % and redline, plus our own reading against the car's real rev limiter.
+        // Some games (Forza) report a max RPM above where the limiter actually cuts in, so the bar never filled.
+        // We learn each car's limiter from the highest RPM it reaches at full throttle.
+        readonly Dictionary<string, double> _limiter = new Dictionary<string, double>();
+        string _carKey = "", _winCar = "";
+        readonly Queue<KeyValuePair<int, double>> _win = new Queue<KeyValuePair<int, double>>();
+
         bool IsShift(PluginManager pm, Config c)
         {
             double red = Num(pm, "DataCorePlugin.GameData.CarSettings_RPMRedLineReached");
-            if (!double.IsNaN(red)) return red > 0;
-            return RpmPercent(pm) >= c.FallbackShiftPercent;
+            return (!double.IsNaN(red) && red > 0) || RpmPercent(pm) >= c.FallbackShiftPercent;
         }
 
         double RpmPercent(PluginManager pm)
         {
-            double pct = Num(pm, "DataCorePlugin.GameData.CarSettings_CurrentDisplayedRPMPercent");
-            if (!double.IsNaN(pct)) return pct;
+            double sh = Num(pm, "DataCorePlugin.GameData.CarSettings_CurrentDisplayedRPMPercent");
             double rpm = Num(pm, "DataCorePlugin.GameData.Rpms"), max = Num(pm, "DataCorePlugin.GameData.MaxRpm");
-            return (max > 0 && !double.IsNaN(rpm)) ? rpm / max * 100 : 0;
+            double own = 0;
+            if (!double.IsNaN(rpm) && max > 0)
+            {
+                string car = (Str(pm, "DataCorePlugin.GameData.CarId") ?? Str(pm, "DataCorePlugin.GameData.CarModel") ?? "") + "|" + Math.Round(max);
+                if (car != _carKey) _carKey = car;
+                if (car != _winCar) { _winCar = car; _win.Clear(); }
+                _limiter.TryGetValue(car, out var lim);
+                double thr = Num(pm, "DataCorePlugin.GameData.Throttle");
+                // on the limiter the revs bounce in a narrow band at full throttle: that band's top is the limiter
+                int now = Environment.TickCount;
+                _win.Enqueue(new KeyValuePair<int, double>(now, rpm));
+                while (_win.Count > 0 && now - _win.Peek().Key > 350) _win.Dequeue();
+                if (!double.IsNaN(thr) && thr > 85 && rpm >= max * 0.8 && _win.Count >= 8 && now - _win.Peek().Key >= 250)
+                {
+                    double lo = _win.Min(k => k.Value), hi = _win.Max(k => k.Value);
+                    if (hi - lo <= max * 0.03 && Math.Abs(rpm - _win.Peek().Value) <= max * 0.01 && hi > lim && hi <= max * 1.02) { lim = hi; _limiter[car] = lim; }
+                }
+                double top = lim > 0 ? Math.Min(lim, max) : max;
+                own = rpm / top * 100;
+            }
+            return double.IsNaN(sh) ? own : Math.Max(sh, own);
         }
 
         void DrawZone(byte[][] f, Zone z, string type, double level, bool shift, bool flashOn, Profile p, Config c)

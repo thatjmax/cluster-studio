@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.12'
+$version = '6.13'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 

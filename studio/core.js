@@ -24,7 +24,7 @@ const WT={
  delta:{n:'Delta bar',def:{w:600,h:90,prop:'PersistantTrackerPlugin.SessionBestLiveDeltaSeconds',label:'Δ best',max:1},f:['prop','label','max','card']},
  sectors:{n:'Sectors',def:{w:600,h:110},f:['card']},
  tyres:{n:'Tyres',def:{w:260,h:220,mode:'temp',conv:'none'},f:['mode','conv','card']},
- laps:{n:'Lap / position',def:{w:320,h:130,mode:'laps',label:'Lap'},f:['mode','label','color','card']},
+ laps:{n:'Lap / position',def:{w:320,h:130,mode:'laps',label:'Lap',field:0},f:['mode','field','label','color','card']},
  lamp:{n:'Warning lamp',def:{w:150,h:120,prop:P+'TCActive',label:'TC',thr:0.5,color:'#ffd60a',flash:true},f:['prop','label','thr','color','flash']},
  pedals:{n:'Pedals',def:{w:160,h:320,card:true},f:['card']},
  graph:{n:'Trace',def:{w:560,h:140,prop:P+'SpeedKmh',label:'Speed',min:0,max:320,color:'#0a84ff'},f:['prop','label','min','max','color','card']},
@@ -300,7 +300,7 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
 }
 const PRESETS=TEMPLATES;
 const defTpl=gk=>{const t=TEMPLATES();return t.find(x=>x.game==gk)||t[t.length-1]};
-const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'glow',IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
+const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'ambient',AmbientSpeed:1,IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
 function norm(c){
  c=c||{};if(!c.DashKeep){c.AutoLaunchDash=true;c.DashKeep=true}   // 6.10: the cluster stays open by default
 const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];
@@ -398,7 +398,8 @@ function buildDash(host,prof,editable,page){
     const a=t['custom:ammo'],mx=t['custom:ammo_max'];am.textContent=a==null?'':Math.round(a)+(mx>0?' / '+Math.round(mx):'')}}
   else if(w.type=='clock'){el.innerHTML=`<b style="font-size:${Math.min(w.h*.6,w.w*.26)}px;color:${col}"></b>`;const b=el.firstChild;u=()=>{b.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:!w.h24})}}
   else if(w.type=='laps'){el.innerHTML=`<span class="lb" style="font-size:${lb}px">${esc(w.label)}</span><b style="font-size:${Math.min(w.h*.5,w.w*.2)}px;color:${col}"></b>`;const b=el.lastChild;
-   u=t=>{const a=w.mode=='pos'?t[P+'Position']:t[P+'CurrentLap'],z=w.mode=='pos'?(t[P+'OpponentsCount']||0):t[P+'TotalLaps'];b.innerHTML=a==null?'–':esc(Math.round(a))+(z>0?`<small style="opacity:.5;font-size:.55em"> / ${esc(Math.round(z))}</small>`:'')}}
+   let most=0;   // largest position seen this race: some games (Forza) under-report the field size
+   u=t=>{const a=w.mode=='pos'?t[P+'Position']:t[P+'CurrentLap'];if(w.mode=='pos'&&a>most)most=a;const z=w.mode=='pos'?(+w.field>0?+w.field:+w.field<0?0:Math.max(t[P+'OpponentsCount']||0,most)):t[P+'TotalLaps'];b.innerHTML=a==null?'–':esc(Math.round(a))+(z>0?`<small style="opacity:.5;font-size:.55em"> / ${esc(Math.round(z))}</small>`:'')}}
   else if(w.type=='lamp'){el.innerHTML=`<b style="font-size:${Math.min(w.h*.42,w.w*.3)}px">${esc(w.label)}</b>`;el.style.color='#ffffff55';
    u=(t,fl)=>{const v=Number(t[w.prop]),on=v>(w.thr??.5)&&(!w.flash||fl);el.style.background=on?w.color:'transparent';el.style.borderColor=on?w.color:'#ffffff22';el.style.color=on?'#000':'#ffffff55'}}
   else if(w.type=='bar'){const v=w.orient=='v';el.innerHTML=`<div class="hd"><span class="lb" style="font-size:${lb}px">${esc(w.label)}</span><b style="font-size:${lb*1.25}px"></b></div><div class="tr"><div class="fl"></div></div>`;
