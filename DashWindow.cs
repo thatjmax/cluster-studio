@@ -114,19 +114,56 @@ namespace LianLiRing
         [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
 
-        public static IntPtr Find()
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+
+        // Edge processes running the cluster's own profile (…\ClusterStudio\dash), found by command line, so we never touch
+        // your normal browser windows and don't depend on what Edge puts in the window title
+        static HashSet<uint> _pids = new HashSet<uint>(); static int _pidsAt = -100000;
+        public static HashSet<uint> DashPids(bool fresh = false)
         {
-            IntPtr found = IntPtr.Zero;
+            if (!fresh && Environment.TickCount - _pidsAt < 4000) return _pids;
+            var set = new HashSet<uint>();
+            try
+            {
+                string marker = ProfileDir("dash").ToLowerInvariant();
+                using (var q = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='msedge.exe' OR Name='chrome.exe'"))
+                    foreach (System.Management.ManagementObject o in q.Get())
+                    {
+                        var cl = (o["CommandLine"] as string ?? "").ToLowerInvariant();
+                        if (cl.Contains(marker)) set.Add((uint)o["ProcessId"]);
+                    }
+            }
+            catch { }
+            _pids = set; _pidsAt = Environment.TickCount;
+            return set;
+        }
+
+        // every visible top-level window of the cluster's browser (normally exactly one)
+        public static List<IntPtr> FindAll()
+        {
+            var pids = DashPids(); var list = new List<IntPtr>();
             EnumWindows((h, p) =>
             {
                 if (!IsWindowVisible(h)) return true;
-                var sb = new StringBuilder(128); GetWindowText(h, sb, 128);
-                if (sb.ToString() != Title) return true;
                 var cls = new StringBuilder(64); GetClassName(h, cls, 64);
-                if (!cls.ToString().StartsWith("Chrome_WidgetWin")) return true;   // Edge/Chrome app window, not some other program
-                found = h; return false;
+                if (!cls.ToString().StartsWith("Chrome_WidgetWin")) return true;
+                var sb = new StringBuilder(256); GetWindowText(h, sb, 256);
+                GetWindowThreadProcessId(h, out uint pid);
+                if (pids.Contains(pid) ? sb.Length > 0 : sb.ToString().StartsWith(Title)) list.Add(h);
+                return true;
             }, IntPtr.Zero);
-            return found;
+            return list;
+        }
+
+        public static IntPtr Find() { var l = FindAll(); return l.Count > 0 ? l[0] : IntPtr.Zero; }
+
+        // end every process of the cluster's browser profile (clears any stray or stuck cluster windows)
+        public static int KillAll()
+        {
+            int n = 0;
+            foreach (var pid in DashPids(true)) { try { Process.GetProcessById((int)pid).Kill(); n++; } catch { } }
+            _pidsAt = -100000;
+            return n;
         }
 
         // borderless and exactly over the screen; returns true if it had to change anything

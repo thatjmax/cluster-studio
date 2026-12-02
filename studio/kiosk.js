@@ -26,7 +26,8 @@ async function kiosk(){
  document.body.className='kiosk';const host=$('#kscreen');let kc=null,ver=-1,shown='',up=null,snap={},sub='',es2=null,lastPhase='',introSeq=null,introT=-1e9;
  const kt=$('#ktest');let tst='';const fitK=()=>{const s=Math.min(innerWidth/1920,innerHeight/480),tr=`translate(${(innerWidth-1920*s)/2}px,${(innerHeight-480*s)/2}px) scale(${s})`;host.style.transform=tr;kt.style.transform=tr};addEventListener('resize',fitK);fitK();
  async function load(){try{kc=norm(await(await fetch('/api/activeconfig',{cache:'no-store'})).json())}catch(e){kc=kc||fresh()}shown='';const k=allProps(kc).join(',');if(k!=sub){sub=k;es2&&es2.close();es2=new EventSource('/api/stream?p='+encodeURIComponent(k));es2.onmessage=onMsg;es2.onerror=()=>{}  /* keep showing the last values; the stream reconnects by itself */}}
- function onMsg(e){snap=JSON.parse(e.data);if(snap._CfgVer!=ver){ver=snap._CfgVer;load()}}
+ let lastMsg=0;const kconn=document.createElement('div');kconn.className='kconn';kconn.textContent='Waiting for SimHub…';document.body.appendChild(kconn);setInterval(()=>kconn.classList.toggle('on',performance.now()-lastMsg>4000),1000);
+ function onMsg(e){lastMsg=performance.now();snap=JSON.parse(e.data);if(snap._CfgVer!=ver){ver=snap._CfgVer;load()}}
  const prof=i=>kc&&i>=0&&i<kc.Profiles.length?kc.Profiles[i]:null;
  const deflt=()=>kc&&(kc.Profiles.find(p=>/^default/i.test(p.Game))||kc.Profiles[0]);
  function skin(p){const d=(p||deflt()||{Dash:theme('#ff3b30')}).Dash;host.style.background=d.bg;host.style.color=d.text;host.style.fontFamily=FONTS[d.font]||FONTS['Saira Condensed'];host.style.setProperty('--acc',d.accent);host.style.setProperty('--wp',d.panel);host.style.setProperty('--sp',(kc&&+kc.AmbientSpeed)||1);return d}

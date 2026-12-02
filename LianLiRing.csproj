@@ -4,7 +4,7 @@
     <AssemblyName>LianLiRing</AssemblyName>
     <OutputType>Library</OutputType>
     <LangVersion>latest</LangVersion>
-    <Version>6.24.0</Version>
+    <Version>6.25.0</Version>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <DefaultItemExcludes>$(DefaultItemExcludes);app\**;libusb\**;ci\**;studio\**</DefaultItemExcludes>
     <SimHubDir Condition="'$(SimHubDir)' == ''">C:\Program Files (x86)\SimHub</SimHubDir>
@@ -22,6 +22,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Management" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="editor.html" LogicalName="editor.html" />

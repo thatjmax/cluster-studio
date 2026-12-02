@@ -41,6 +41,7 @@ namespace LianLiRing
         volatile bool _run;
         byte[] _page, _embedded;
         internal volatile int LastBeat = -1000000;   // the cluster page checks in every 2 s
+        internal bool BeatFresh => Environment.TickCount - LastBeat < 10000;
         internal Version PageVersion { get { Updater.PageMeta(_page, out var v, out _); return v; } }
         internal volatile string PageVer = "";
         internal void ReloadPage() { _page = Updater.PickPage(_embedded, _p.LogLine); PageVer = Updater.Short(PageVersion); }
@@ -53,6 +54,7 @@ namespace LianLiRing
         internal bool DashAlive()
         {
             if ((DateTime.Now - _dashLaunched).TotalSeconds < 20) return true;
+            if (BeatFresh) return true;   // the cluster page checked in within the last 10 s
             try { if (DashWindow.Find() != IntPtr.Zero) return true; } catch { }
             try { return Process.GetProcessesByName("ClusterStudio").Any(p => p.MainWindowTitle == "Cluster Dash"); } catch { return false; }
         }
@@ -423,7 +425,7 @@ namespace LianLiRing
             }
             catch { screens = new object[0]; }
             bool dashOpen = false;
-            try { dashOpen = DashWindow.Find() != IntPtr.Zero || Process.GetProcessesByName("ClusterStudio").Any(p => p.MainWindowTitle == "Cluster Dash"); } catch { }
+            try { dashOpen = BeatFresh || DashWindow.Find() != IntPtr.Zero || Process.GetProcessesByName("ClusterStudio").Any(p => p.MainWindowTitle == "Cluster Dash"); } catch { }
             var c = _p.CurrentConfig;
             double udpAge = _p.UdpLast == DateTime.MinValue ? -1 : (DateTime.Now - _p.UdpLast).TotalSeconds;
             return new
@@ -431,7 +433,7 @@ namespace LianLiRing
                 version = Updater.Short(Updater.PluginVersion), page = Updater.Short(PageVersion), staged = Updater.Staged, browser = DashWindow.Browser(),
                 ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
                 screens,
-                dashOpen,
+                dashOpen, dashSeen = LastBeat == -1000000 ? -1 : (int)((Environment.TickCount - LastBeat) / 1000),
                 game = _p.CurrentGame,
                 udp = new { port = c.CustomUdpPort, packets = Interlocked.Read(ref _p.UdpPackets), secondsAgo = Math.Round(udpAge, 1), keys = _p.CustomKeys.ToArray() },
                 config = _p.ConfigPath
@@ -447,11 +449,12 @@ namespace LianLiRing
                 if (target == null) return "No secondary screen found. Is the 8.8\" screen in secondary-screen mode?";
                 string browser = DashWindow.Browser();
                 if (browser == null) return "Microsoft Edge wasn't found (it comes with Windows; reinstall it from microsoft.com/edge).";
-                try { DashWindow.Close(DashWindow.Find()); } catch { }
+                // start clean: one cluster browser, one window (stray windows would also use up the browser's connections to SimHub)
+                try { int k = DashWindow.KillAll(); if (k > 0) { _p.LogLine("Closed " + k + " old cluster browser process(es)"); System.Threading.Thread.Sleep(600); } } catch { }
                 try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }   // the old app, if it's still around
                 string url = "http://127.0.0.1:" + _port + "/dash";
                 _dash = Process.Start(new ProcessStartInfo(browser, DashWindow.AppArgs(url, "dash", target)) { UseShellExecute = false });
-                _dashLaunched = DateTime.Now; LastBeat = Environment.TickCount;
+                _dashLaunched = DateTime.Now;
                 _p.LogLine("Cluster launched in " + Path.GetFileName(browser) + " on the screen " + target.Value);
                 return "Cluster opened on the " + (target.Value.Right - target.Value.Left) + "×" + (target.Value.Bottom - target.Value.Top) + " screen.";
             }
@@ -462,14 +465,17 @@ namespace LianLiRing
         internal void TendDash()
         {
             if ((DateTime.Now - _dashLaunched).TotalSeconds < 6) return;
-            var h = DashWindow.Find();
-            if (h == IntPtr.Zero) return;
+            var all = DashWindow.FindAll();
+            if (all.Count == 0) return;
+            var h = all[0];
+            for (int i = 1; i < all.Count; i++) DashWindow.Close(all[i]);   // only ever one cluster window
+            if (all.Count > 1) _p.LogLine("Closed " + (all.Count - 1) + " extra cluster window(s)");
             var r = DashWindow.ClusterScreen();
             if (r != null && DashWindow.Pin(h, r.Value)) _p.LogLine("Cluster window moved onto the 8.8\" screen");
             if ((DateTime.Now - _dashLaunched).TotalSeconds > 40 && Environment.TickCount - LastBeat > 25000)
             {
                 _p.LogLine("Cluster page stopped responding: reopening it");
-                DashWindow.Close(h); _dashLaunched = DateTime.MinValue; LastBeat = Environment.TickCount;
+                DashWindow.KillAll(); _dashLaunched = DateTime.MinValue; LastBeat = Environment.TickCount;
             }
         }
 

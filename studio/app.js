@@ -334,7 +334,7 @@ function devicesPanel(){
   ${r.connected||!dev?'':`<p class="p" style="margin-top:8px;color:var(--amb)">${esc(r.error||'')}</p>`}
   <div class="acts"><button class="btn" data-dev="log">${logOpen?'Hide log':'Show log'}</button></div>${logOpen?`<pre class="log">${esc(logTxt||'Loading…')}</pre>`:''}`)}
  ${devCard('scr',DEVSVG.scr,'8.8″ display',scr?'ok':dev?'warn':'off',scr?`${scr.width}×${scr.height} · ${scr.name}`:dev?'Not detected: switch it to secondary-screen mode':'Checking…',
-  `<div class="kv"><span>Cluster window</span><b>${d.dashOpen?'Open':'Closed'}</b></div>
+  `<div class="kv"><span>Cluster window</span><b>${d.dashOpen?'Open':'Closed'}</b>${d.dashSeen!=null?`<span>Cluster page</span><b class="${d.dashSeen>=0&&d.dashSeen<10?'':'warn'}">${d.dashSeen<0?'not connected yet':d.dashSeen<10?'connected':'last seen '+d.dashSeen+' s ago'}</b>`:''}</div>
   <div class="acts">${d.dashOpen?`<button class="btn" data-dev="close">Close cluster</button><button class="btn" data-dev="open">Reopen</button>`:`<button class="pri" data-dev="open">Open cluster</button>`}</div>
   <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Preview on the cluster</div><div class="fx"><button data-act="show-idle">Standby</button><button data-act="show-hold">Hold</button><button data-act="startup">Startup</button><button data-act="show-drive">Dash</button></div>
   <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Test pattern</div><div class="fx">${tp.map(([k,l])=>`<button data-tp="${k}" aria-pressed="${scrTest==k}">${l}</button>`).join('')}</div>`)}

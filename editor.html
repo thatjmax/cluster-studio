@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.24"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.25"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cluster Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira:wght@400;500;600;700&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Chakra+Petch:wght@500;700&family=Share+Tech+Mono&family=VT323&family=Michroma&family=Audiowide&family=Black+Ops+One&family=Special+Elite&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -163,6 +163,7 @@ pre.log{background:#000;border:1px solid var(--line);border-radius:8px;padding:8
 .ov-scan{background:repeating-linear-gradient(0deg,#00000055 0 2px,transparent 2px 5px)}
 .ov-vig{background:radial-gradient(ellipse at center,transparent 55%,#000000b0 100%)}
 .ov-hit{opacity:0;mix-blend-mode:screen}
+.kconn{position:fixed;right:14px;bottom:10px;z-index:100;font:600 15px system-ui,sans-serif;color:#ff6b5e;background:#000c;padding:5px 12px;border-radius:8px;opacity:0;transition:opacity .4s;pointer-events:none}.kconn::before{content:"● "}.kconn.on{opacity:1}
 .ov-crack{width:100%;height:100%;filter:drop-shadow(0 0 1px #000)}
 .ov-wst{display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .5s;backdrop-filter:grayscale(1) brightness(.5) contrast(1.15);background:linear-gradient(180deg,transparent 30%,#00000088 50%,transparent 70%);z-index:4}
 .ov-wst b{font:900 italic 170px/1 Georgia,'Times New Roman',serif;letter-spacing:.06em;color:#c8102e;text-shadow:0 0 2px #000,4px 4px 0 #000,0 0 40px #000;opacity:0;transform:scale(1.6)}
@@ -1428,7 +1429,7 @@ function devicesPanel(){
   ${r.connected||!dev?'':`<p class="p" style="margin-top:8px;color:var(--amb)">${esc(r.error||'')}</p>`}
   <div class="acts"><button class="btn" data-dev="log">${logOpen?'Hide log':'Show log'}</button></div>${logOpen?`<pre class="log">${esc(logTxt||'Loading…')}</pre>`:''}`)}
  ${devCard('scr',DEVSVG.scr,'8.8″ display',scr?'ok':dev?'warn':'off',scr?`${scr.width}×${scr.height} · ${scr.name}`:dev?'Not detected: switch it to secondary-screen mode':'Checking…',
-  `<div class="kv"><span>Cluster window</span><b>${d.dashOpen?'Open':'Closed'}</b></div>
+  `<div class="kv"><span>Cluster window</span><b>${d.dashOpen?'Open':'Closed'}</b>${d.dashSeen!=null?`<span>Cluster page</span><b class="${d.dashSeen>=0&&d.dashSeen<10?'':'warn'}">${d.dashSeen<0?'not connected yet':d.dashSeen<10?'connected':'last seen '+d.dashSeen+' s ago'}</b>`:''}</div>
   <div class="acts">${d.dashOpen?`<button class="btn" data-dev="close">Close cluster</button><button class="btn" data-dev="open">Reopen</button>`:`<button class="pri" data-dev="open">Open cluster</button>`}</div>
   <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Preview on the cluster</div><div class="fx"><button data-act="show-idle">Standby</button><button data-act="show-hold">Hold</button><button data-act="startup">Startup</button><button data-act="show-drive">Dash</button></div>
   <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Test pattern</div><div class="fx">${tp.map(([k,l])=>`<button data-tp="${k}" aria-pressed="${scrTest==k}">${l}</button>`).join('')}</div>`)}
@@ -1787,7 +1788,8 @@ async function kiosk(){
  document.body.className='kiosk';const host=$('#kscreen');let kc=null,ver=-1,shown='',up=null,snap={},sub='',es2=null,lastPhase='',introSeq=null,introT=-1e9;
  const kt=$('#ktest');let tst='';const fitK=()=>{const s=Math.min(innerWidth/1920,innerHeight/480),tr=`translate(${(innerWidth-1920*s)/2}px,${(innerHeight-480*s)/2}px) scale(${s})`;host.style.transform=tr;kt.style.transform=tr};addEventListener('resize',fitK);fitK();
  async function load(){try{kc=norm(await(await fetch('/api/activeconfig',{cache:'no-store'})).json())}catch(e){kc=kc||fresh()}shown='';const k=allProps(kc).join(',');if(k!=sub){sub=k;es2&&es2.close();es2=new EventSource('/api/stream?p='+encodeURIComponent(k));es2.onmessage=onMsg;es2.onerror=()=>{}  /* keep showing the last values; the stream reconnects by itself */}}
- function onMsg(e){snap=JSON.parse(e.data);if(snap._CfgVer!=ver){ver=snap._CfgVer;load()}}
+ let lastMsg=0;const kconn=document.createElement('div');kconn.className='kconn';kconn.textContent='Waiting for SimHub…';document.body.appendChild(kconn);setInterval(()=>kconn.classList.toggle('on',performance.now()-lastMsg>4000),1000);
+ function onMsg(e){lastMsg=performance.now();snap=JSON.parse(e.data);if(snap._CfgVer!=ver){ver=snap._CfgVer;load()}}
  const prof=i=>kc&&i>=0&&i<kc.Profiles.length?kc.Profiles[i]:null;
  const deflt=()=>kc&&(kc.Profiles.find(p=>/^default/i.test(p.Game))||kc.Profiles[0]);
  function skin(p){const d=(p||deflt()||{Dash:theme('#ff3b30')}).Dash;host.style.background=d.bg;host.style.color=d.text;host.style.fontFamily=FONTS[d.font]||FONTS['Saira Condensed'];host.style.setProperty('--acc',d.accent);host.style.setProperty('--wp',d.panel);host.style.setProperty('--sp',(kc&&+kc.AmbientSpeed)||1);return d}
