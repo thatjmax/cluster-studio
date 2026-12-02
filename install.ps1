@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.19'
+$version = '6.20'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 
@@ -125,22 +125,29 @@ Remove-Item "$SimHub\libusb-1.0.dll.old" -Force -ErrorAction SilentlyContinue
 Step 'Shortcuts'
 $shell = New-Object -ComObject WScript.Shell
 foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
-  $lnk = $shell.CreateShortcut((Join-Path $folder 'Cluster Studio.lnk'))
-  $lnk.TargetPath = "$appDir\ClusterStudio.exe"
-  $lnk.IconLocation = "$appDir\ClusterStudio.exe,0"
-  $lnk.WorkingDirectory = $dir
-  $lnk.Description = 'Design and test the Lian Li 8.8in cluster and LED ring'
-  $lnk.Save()
+  # shortcuts are nice-to-have: if an old one is locked (antivirus), make a new name and carry on
+  $path = Join-Path $folder 'Cluster Studio.lnk'
+  foreach ($try in @($path, (Join-Path $folder 'Cluster Studio (new).lnk'))) {
+    try {
+      Remove-Item $try -Force -ErrorAction SilentlyContinue
+      $lnk = $shell.CreateShortcut($try)
+      $lnk.TargetPath = "$appDir\ClusterStudio.exe"
+      $lnk.IconLocation = "$appDir\ClusterStudio.exe,0"
+      $lnk.WorkingDirectory = $appDir
+      $lnk.Description = 'Design and test the Lian Li 8.8in cluster and LED ring'
+      $lnk.Save(); break
+    } catch { if ($try -ne $path) { Write-Host "  Couldn't update the shortcut in $folder (skipped)." -ForegroundColor Yellow } }
+  }
 }
 
 Step 'Registering in Windows Installed apps'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ClusterStudio'
-New-Item $key -Force | Out-Null
+try { New-Item $key -Force | Out-Null } catch { }
 $props = @{ DisplayName = 'Cluster Studio (Lian Li 8.8" cluster for SimHub)'; DisplayVersion = $version; Publisher = 'Josef'
             DisplayIcon = "$appDir\ClusterStudio.exe"; InstallLocation = $dir
             UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\uninstall.ps1`""; NoModify = 1; NoRepair = 1
             EstimatedSize = 1024 }
-foreach ($k in $props.Keys) { Set-ItemProperty $key $k $props[$k] }
+try { foreach ($k in $props.Keys) { Set-ItemProperty $key $k $props[$k] } } catch { Write-Host "  Couldn't update the Installed apps entry (skipped)." -ForegroundColor Yellow }
 
 Step 'Done'
 Write-Host "Cluster Studio $version installed." -ForegroundColor Green
