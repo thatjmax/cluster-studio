@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.20'
+$version = '6.21'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 
@@ -106,8 +106,11 @@ $appDir = Join-Path $dir 'app'
 Get-Process ClusterStudio -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 800
 New-Item -ItemType Directory -Force $appDir | Out-Null
-try { Copy-Item "$appBin\*" $appDir -Recurse -Force }
-catch {
+$copied = $false
+for ($i = 1; $i -le 3 -and -not $copied; $i++) {   # antivirus may still be scanning the new files
+  try { Copy-Item "$appBin\*" $appDir -Recurse -Force; $copied = $true } catch { if ($i -lt 3) { Write-Host '  Waiting for antivirus to finish scanning...'; Start-Sleep -Seconds 4 } }
+}
+if (-not $copied) {
   $appDir = Join-Path $dir ('app-' + (Get-Date -Format 'yyyyMMddHHmmss'))   # even app\ is locked: use a brand-new folder
   New-Item -ItemType Directory -Force $appDir | Out-Null
   Copy-Item "$appBin\*" $appDir -Recurse -Force
