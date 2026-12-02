@@ -387,7 +387,7 @@ namespace LianLiRing
             double udpAge = _p.UdpLast == DateTime.MinValue ? -1 : (DateTime.Now - _p.UdpLast).TotalSeconds;
             return new
             {
-                version = "6.18",
+                version = "6.19",
                 ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
                 screens,
                 dashOpen,
@@ -406,7 +406,12 @@ namespace LianLiRing
                 var target = screens.Where(s => s.Bounds.Width >= s.Bounds.Height * 3 || s.Bounds.Height >= s.Bounds.Width * 3).FirstOrDefault()
                              ?? screens.FirstOrDefault(s => !s.Primary);
                 if (target == null) return "No secondary screen found. Is the 8.8\" screen in secondary-screen mode?";
-                string exe = Path.Combine(Path.GetDirectoryName(_p.ConfigPath) ?? "", "LianLiRing", "ClusterStudio.exe");
+                string root = Path.Combine(Path.GetDirectoryName(_p.ConfigPath) ?? "", "LianLiRing");
+                // 6.19+: the app lives in its own folder (app\, or app-<time>\ if antivirus had app\ locked)
+                string exe = Path.Combine(root, "app", "ClusterStudio.exe");
+                if (!File.Exists(exe))
+                    exe = (Directory.Exists(root) ? Directory.GetDirectories(root, "app-*").OrderByDescending(d => d).Select(d => Path.Combine(d, "ClusterStudio.exe")).FirstOrDefault(File.Exists) : null)
+                          ?? Path.Combine(root, "ClusterStudio.exe");
                 if (!File.Exists(exe)) return "ClusterStudio.exe not found: re-run Install-ClusterStudio.bat";
                 try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }
                 try { if (_dash != null && !_dash.HasExited) _dash.Kill(); } catch { }

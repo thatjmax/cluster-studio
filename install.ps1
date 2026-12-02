@@ -3,7 +3,7 @@
 param([string]$SimHub = "${env:ProgramFiles(x86)}\SimHub", [switch]$Quiet)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
-$version = '6.18'
+$version = '6.19'
 function Step($m) { Write-Host "`n== $m" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "`n$m" -ForegroundColor Red; Read-Host 'Press Enter to close'; exit 1 }
 
@@ -100,21 +100,22 @@ New-Item -ItemType Directory -Force "$dir\x86", "$dir\x64" | Out-Null
 Copy-Item "$here\bin\Release\net48\LianLiRing.dll" $SimHub -Force
 Copy-Item "$here\libusb\x86\libusb-1.0.dll" "$dir\x86\" -Force
 Copy-Item "$here\libusb\x64\libusb-1.0.dll" "$dir\x64\" -Force
-# Antivirus can leave the old ClusterStudio.exe locked or with its permissions stripped. Take it back, then replace it.
+# The app goes in its own folder (LianLiRing\app). Antivirus can leave an older ClusterStudio.exe locked so it can't be
+# replaced; a separate folder sidesteps that. Old copies in LianLiRing itself are removed where Windows allows.
+$appDir = Join-Path $dir 'app'
 Get-Process ClusterStudio -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 800
-try { Copy-Item "$appBin\*" $dir -Recurse -Force }
+New-Item -ItemType Directory -Force $appDir | Out-Null
+try { Copy-Item "$appBin\*" $appDir -Recurse -Force }
 catch {
-  Write-Host '  The old app file is locked. Taking back its permissions and trying again...' -ForegroundColor Yellow
-  takeown /f "$dir" /r /d y 2>&1 | Out-Null
-  icacls "$dir" /reset /t /c /q 2>&1 | Out-Null
-  $old = Join-Path $dir 'ClusterStudio.exe'
-  if (Test-Path $old) { try { Rename-Item $old ("ClusterStudio.old-" + (Get-Date -Format 'yyyyMMddHHmmss') + ".exe") -Force } catch { } }
-  try { Copy-Item "$appBin\*" $dir -Recurse -Force }
-  catch { Fail "Windows still won't let the old ClusterStudio.exe in $dir be replaced.`nRestart the PC (that releases any lock), then run this again. If it still fails, check Bitdefender's Quarantine for ClusterStudio.exe." }
+  $appDir = Join-Path $dir ('app-' + (Get-Date -Format 'yyyyMMddHHmmss'))   # even app\ is locked: use a brand-new folder
+  New-Item -ItemType Directory -Force $appDir | Out-Null
+  Copy-Item "$appBin\*" $appDir -Recurse -Force
 }
-Get-ChildItem $dir -Filter 'ClusterStudio.old-*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-Copy-Item "$here\update.ps1" $dir -Force
+Copy-Item "$here\update.ps1", "$here\ClusterStudio.ico" $appDir -Force
+foreach ($f in 'ClusterStudio.exe', 'ClusterStudio.exe.config', 'Microsoft.Web.WebView2.Core.dll', 'Microsoft.Web.WebView2.WinForms.dll', 'Microsoft.Web.WebView2.Wpf.dll', 'WebView2Loader.dll') {
+  Remove-Item (Join-Path $dir $f) -Force -ErrorAction SilentlyContinue
+}
 Copy-Item "$here\ClusterStudio.ico", "$here\uninstall.ps1" $dir -Force
 # tidy up files from older versions
 Remove-Item "$dir\ClusterStudio.ps1", "$dir\loading.html" -Force -ErrorAction SilentlyContinue
@@ -125,8 +126,8 @@ Step 'Shortcuts'
 $shell = New-Object -ComObject WScript.Shell
 foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
   $lnk = $shell.CreateShortcut((Join-Path $folder 'Cluster Studio.lnk'))
-  $lnk.TargetPath = "$dir\ClusterStudio.exe"
-  $lnk.IconLocation = "$dir\ClusterStudio.exe,0"
+  $lnk.TargetPath = "$appDir\ClusterStudio.exe"
+  $lnk.IconLocation = "$appDir\ClusterStudio.exe,0"
   $lnk.WorkingDirectory = $dir
   $lnk.Description = 'Design and test the Lian Li 8.8in cluster and LED ring'
   $lnk.Save()
@@ -136,7 +137,7 @@ Step 'Registering in Windows Installed apps'
 $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ClusterStudio'
 New-Item $key -Force | Out-Null
 $props = @{ DisplayName = 'Cluster Studio (Lian Li 8.8" cluster for SimHub)'; DisplayVersion = $version; Publisher = 'Josef'
-            DisplayIcon = "$dir\ClusterStudio.exe"; InstallLocation = $dir
+            DisplayIcon = "$appDir\ClusterStudio.exe"; InstallLocation = $dir
             UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$dir\uninstall.ps1`""; NoModify = 1; NoRepair = 1
             EstimatedSize = 1024 }
 foreach ($k in $props.Keys) { Set-ItemProperty $key $k $props[$k] }
@@ -144,5 +145,5 @@ foreach ($k in $props.Keys) { Set-ItemProperty $key $k $props[$k] }
 Step 'Done'
 Write-Host "Cluster Studio $version installed." -ForegroundColor Green
 Write-Host 'Opening Cluster Studio (SimHub starts in the background). If SimHub asks to enable "Lian Li Ring Shift Lights", click Yes.'
-Start-Process "$dir\ClusterStudio.exe" -WorkingDirectory $dir
+Start-Process "$appDir\ClusterStudio.exe" -WorkingDirectory $appDir
 Start-Sleep -Seconds 3

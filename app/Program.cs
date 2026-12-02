@@ -55,13 +55,26 @@ namespace ClusterStudio
     {
         readonly bool _dash;
         readonly WebView2 _wv = new WebView2();
-        readonly string _dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');   // ...\SimHub\LianLiRing
+        readonly string _dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');   // ...\SimHub\LianLiRing\app (or ...\LianLiRing before 6.19)
+        // the SimHub folder: the first folder up from here that has SimHubWPF.exe or our settings file
+        string _simhubDir;
+        string SimHubDir
+        {
+            get
+            {
+                if (_simhubDir != null) return _simhubDir;
+                string d = _dir;
+                for (int i = 0; i < 4 && d != null; i++, d = Path.GetDirectoryName(d))
+                    if (File.Exists(Path.Combine(d, "SimHubWPF.exe")) || File.Exists(Path.Combine(d, "LianLiRing.json"))) return _simhubDir = d;
+                return _simhubDir = SimHubDir;
+            }
+        }
         DateTime _t0 = DateTime.Now;
         int _port, _cfgPort;
         int _hbFails, _hbTick, _blank;
         bool _fixing;
         string _note = "";
-        const string AppVersion = "6.18";
+        const string AppVersion = "6.19";
         System.Windows.Forms.Timer _timer;
         bool _ready, _busy;
         int _misses;
@@ -122,7 +135,7 @@ namespace ClusterStudio
                 else if (msg == "info") await SendUpdateInfo(null);
                 else if (msg == "retry") { _t0 = DateTime.Now; _note = ""; }
                 else if (msg == "log") { try { Process.Start(new ProcessStartInfo("notepad.exe", "\"" + LogPath + "\"") { UseShellExecute = true }); } catch { } }
-                else if (msg == "folder") { try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + Path.GetDirectoryName(_dir) + "\"") { UseShellExecute = true }); } catch { } }
+                else if (msg == "folder") { try { Process.Start(new ProcessStartInfo("explorer.exe", "\"" + SimHubDir + "\"") { UseShellExecute = true }); } catch { } }
             };
             // the page's renderer crashed or hung (the grey window): go back to the loading screen, which reconnects by itself
             _wv.CoreWebView2.ProcessFailed += (o, e) => BeginInvoke((Action)(() => Recover("The window's page stopped (" + e.ProcessFailedKind + "). Reconnected automatically.")));
@@ -262,7 +275,7 @@ namespace ClusterStudio
         }
 
 
-        string LogPath => Path.Combine(Path.GetDirectoryName(_dir) ?? "", "LianLiRing.log");
+        string LogPath => Path.Combine(SimHubDir, "LianLiRing.log");
 
         void Recover(string why)
         {
@@ -435,7 +448,7 @@ exit $n";
         void StartSimHubIfNeeded()
         {
             if (Process.GetProcessesByName("SimHubWPF").Length > 0) return;
-            string exe = Path.Combine(Path.GetDirectoryName(_dir) ?? "", "SimHubWPF.exe");
+            string exe = Path.Combine(SimHubDir, "SimHubWPF.exe");
             if (!File.Exists(exe)) return;
             try { Process.Start(new ProcessStartInfo(exe) { WindowStyle = ProcessWindowStyle.Minimized, WorkingDirectory = Path.GetDirectoryName(exe) }); } catch { }
         }
@@ -444,7 +457,7 @@ exit $n";
         {
             try
             {
-                string json = File.ReadAllText(Path.Combine(Path.GetDirectoryName(_dir) ?? "", "LianLiRing.json"));
+                string json = File.ReadAllText(Path.Combine(SimHubDir, "LianLiRing.json"));
                 var m = Regex.Match(json, "\"EditorPort\"\\s*:\\s*(\\d+)");
                 if (m.Success && int.TryParse(m.Groups[1].Value, out int p) && p > 0) return p;
             }

@@ -120,7 +120,7 @@ namespace LianLiRing
             _worker.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
-            Log("Plugin started (v6.18)");
+            Log("Plugin started (v6.19)");
             DashWanted = true;
             new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
         }
