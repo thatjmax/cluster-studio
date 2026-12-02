@@ -162,10 +162,34 @@ pre.log{background:#000;border:1px solid var(--line);border-radius:8px;padding:8
 @keyframes lines{to{background-position:-520px 0,-380px 0}}
 .ov-scan{background:repeating-linear-gradient(0deg,#00000055 0 2px,transparent 2px 5px)}
 .ov-vig{background:radial-gradient(ellipse at center,transparent 55%,#000000b0 100%)}
+.ov-hit{opacity:0;mix-blend-mode:screen}
+.ov-crack{width:100%;height:100%;filter:drop-shadow(0 0 1px #000)}
+.ov-wst{display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .5s;backdrop-filter:grayscale(1) brightness(.5) contrast(1.15);background:linear-gradient(180deg,transparent 30%,#00000088 50%,transparent 70%);z-index:4}
+.ov-wst b{font:900 italic 170px/1 Georgia,'Times New Roman',serif;letter-spacing:.06em;color:#c8102e;text-shadow:0 0 2px #000,4px 4px 0 #000,0 0 40px #000;opacity:0;transform:scale(1.6)}
+.ov-wst.on{opacity:1}.ov-wst.on b{animation:wst 1.4s .5s cubic-bezier(.2,.8,.2,1) forwards}
+@keyframes wst{0%{opacity:0;transform:scale(1.6)}100%{opacity:1;transform:scale(1)}}
+.w-damage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:6px}
+.w-damage .dcar{width:100%;flex:none}
+.w-damage .dn{position:absolute;left:0;right:0;top:2%;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .25s;z-index:2;pointer-events:none}
+.w-damage .dn.on{opacity:1}
+.w-damage .dn span{background:#4a3208e6;color:#ffb21e;font-weight:800;letter-spacing:.03em;padding:.25em .8em;border-radius:6px;white-space:nowrap}
+.w-damage .dn span::before{content:"⚠ "}
+.w-damage .dh{display:flex;align-items:center;gap:14px;width:92%;flex:none}
+.w-damage .dh b{font-weight:800;min-width:1.6em;text-align:right;font-variant-numeric:tabular-nums}
+.w-damage .dseg{flex:1;display:flex;gap:6px;height:42%}
+.w-damage .dseg i{flex:1;transform:skewX(-20deg);border-radius:2px}
+.w-damage .dh em{font-style:normal;font-weight:800;background:#ff3b30;color:#fff;padding:.05em .4em;transform:skewX(-14deg);transition:opacity .4s;opacity:0}
 .screen.edit .w{cursor:grab}.screen.edit .w:active{cursor:grabbing}
 .screen.edit .w.sel{outline:4px solid var(--acc);outline-offset:3px}
 .screen.edit .w.hov:not(.sel),.screen.edit .w:not(.sel):hover{outline:3px solid #ffffff66;outline-offset:3px}
-.rz{position:absolute;right:-2px;bottom:-2px;width:30px;height:30px;background:#fff;border:5px solid var(--acc);border-radius:8px;cursor:nwse-resize}
+.rz{position:absolute;width:36px;height:36px;background:#fff;border:7px solid var(--acc);border-radius:9px;z-index:3;margin:-18px 0 0 -18px}
+.rz-nw{left:0;top:0;cursor:nwse-resize}.rz-n{left:50%;top:0;cursor:ns-resize}.rz-ne{left:100%;top:0;cursor:nesw-resize}.rz-e{left:100%;top:50%;cursor:ew-resize}
+.rz-se{left:100%;top:100%;cursor:nwse-resize}.rz-s{left:50%;top:100%;cursor:ns-resize}.rz-sw{left:0;top:100%;cursor:nesw-resize}.rz-w{left:0;top:50%;cursor:ew-resize}
+.rz-n,.rz-s,.rz-e,.rz-w{border-radius:50%}
+.gtool{position:absolute;top:14px;right:16px;display:flex;gap:3px;align-items:center;z-index:7;background:#0b0d10cc;border:1px solid var(--line);border-radius:10px;padding:3px;backdrop-filter:blur(8px)}
+.gtool[hidden]{display:none}.gtool .icon[aria-pressed="true"]{background:var(--acc);color:#000}
+.gtool select{height:30px;font-size:12.5px;padding:0 6px;width:auto}
+.guides .gsz{position:absolute;background:#000c;color:#fff;font:600 26px/1 system-ui,sans-serif;padding:7px 12px;border-radius:8px;white-space:nowrap}
 .screen.ringmode .w,.screen.devmode .w{opacity:.3;pointer-events:none}
 
 /* library */
@@ -384,7 +408,7 @@ body.kiosk>:not(#kiosk){display:none!important}
  <nav class="rail" aria-label="Mode"><button data-mode="game"></button><button data-mode="screen"></button><button data-mode="ring"></button><button data-mode="effects"></button><button data-mode="device"></button></nav>
  <aside class="side" id="side"></aside>
  <main class="canvas" id="canvas">
-  <div class="chip" id="hint"></div><nav class="pages" id="pages" aria-label="Pages"></nav>
+  <div class="chip" id="hint"></div><div class="gtool" id="gtool" role="group" aria-label="Placement"></div><nav class="pages" id="pages" aria-label="Pages"></nav>
   <div class="device" id="device"><div class="scaler" id="scaler"><svg id="ringsvg" viewBox="0 0 2060 620"></svg><div class="screen" id="screen"></div><div class="guides" id="guides" style="left:70px;top:70px;width:1920px;height:480px"></div></div></div>
   <div class="ftool" id="ftool"></div>
   <div class="bench" id="bench" hidden></div>

@@ -3,7 +3,8 @@ const DATA=[
  ['Engine & pedals',[['Gear','Gear'],['Rpms','RPM'],['MaxRpm','Max RPM'],['SpeedKmh','Speed (km/h)'],['SpeedMph','Speed (mph)'],['Throttle','Throttle'],['Brake','Brake'],['Clutch','Clutch'],['Handbrake','Handbrake'],['TurboPercent','Boost %'],['Turbo','Boost (bar)']]],
  ['Lap timing',[['CurrentLapTime','Current lap'],['LastLapTime','Last lap'],['BestLapTime','Best lap'],['AllTimeBest','All-time best'],['@PersistantTrackerPlugin.SessionBestLiveDeltaSeconds','Delta to session best'],['@PersistantTrackerPlugin.AllTimeBestLiveDeltaSeconds','Delta to all-time best'],['@PersistantTrackerPlugin.EstimatedLapTime','Predicted lap']]],
  ['Sectors',[['CurrentSectorIndex','Current sector'],['Sector1LastLapTime','Sector 1 (last)'],['Sector2LastLapTime','Sector 2 (last)'],['Sector3LastLapTime','Sector 3 (last)'],['Sector1BestLapTime','Sector 1 (best)'],['Sector2BestLapTime','Sector 2 (best)'],['Sector3BestLapTime','Sector 3 (best)']]],
- ['Impacts',[['@Cluster.Impact','Hit detected (from g-force)'],['@Cluster.ImpactG','Hit strength (g)']]],
+ ['Hits & health',[['@Cluster.Health','Health 0–100 (any game)'],['@Cluster.Impact','Hit detected'],['@Cluster.HitSeverity','Hit strength 0–1'],['@Cluster.HitFront','Hit from the front'],['@Cluster.HitRear','Hit from behind'],['@Cluster.HitLeft','Hit from the left'],['@Cluster.HitRight','Hit from the right'],['@Cluster.ImpactG','Hit strength (g)'],['@Cluster.Damage','Damage taken 0–1'],['@Cluster.Wrecked','Wrecked']]],
+ ['Wreckfest 2',[['@Cluster.CarsLeft','Cars left'],['@Cluster.CarsTotal','Cars at the start'],['@Cluster.Wrecks','Wrecks (yours)'],['@Cluster.Frags','Times wrecked'],['@Cluster.Dmg.Engine','Engine damage 0–4'],['@Cluster.Dmg.Gearbox','Gearbox damage 0–4'],['@Cluster.Dmg.ArmorFL','Armour front-left 0–4'],['@Cluster.Dmg.ArmorFR','Armour front-right 0–4'],['@Cluster.Dmg.ArmorSL','Armour left side 0–4'],['@Cluster.Dmg.ArmorSR','Armour right side 0–4'],['@Cluster.Dmg.ArmorRL','Armour rear-left 0–4'],['@Cluster.Dmg.ArmorRR','Armour rear-right 0–4'],['@Cluster.Dmg.TireFL','Tyre FL 0–4'],['@Cluster.Dmg.TireFR','Tyre FR 0–4'],['@Cluster.Dmg.TireRL','Tyre RL 0–4'],['@Cluster.Dmg.TireRR','Tyre RR 0–4']]],
  ['Race',[['Position','Position'],['OpponentsCount','Cars in session'],['CurrentLap','Lap'],['TotalLaps','Total laps'],['RemainingLaps','Laps remaining'],['SessionTimeLeft','Session time left'],['IsInPitLane','In pit lane']]],
  ['Spotter',[['SpotterCarLeft','Car on the left'],['SpotterCarRight','Car on the right'],['@PersistantTrackerPlugin.DriverBehind_00_Gap','Gap to car behind (s)'],['@PersistantTrackerPlugin.DriverAhead_00_Gap','Gap to car ahead (s)']]],
  ['Car',[['@_CarPI','Performance index (Forza)'],['@_Cyl','Cylinders (Forza)'],['@_Drive','Drivetrain 0 FWD · 1 RWD · 2 AWD (Forza)']]],
@@ -31,6 +32,7 @@ const WT={
  pedals:{n:'Pedals',def:{w:160,h:320,card:true},f:['card']},
  graph:{n:'Trace',def:{w:560,h:140,prop:P+'SpeedKmh',label:'Speed',min:0,max:320,color:'#0a84ff'},f:['prop','label','min','max','color','card']},
  dial:{n:'Analog dial',def:{w:400,h:400,prop:P+'Rpms',label:'RPM ×1000',min:0,max:8000,red:6500,ticks:8,div:1000,face:'dark',auto:true,digital:false,color:'#ff3b30'},f:['prop','label','min','max','red','redLow','ticks','div','face','auto','digital','color']},
+ damage:{n:'Car damage',def:{w:520,h:460,health:true,notices:true,color:''},f:['health','notices','color','card']},
  weapon:{n:'Weapon',def:{w:560,h:200,prop:'custom:weapon',label:'Weapon',names:'Machine gun, Missiles, Napalm, Mines, Ricochet',color:'#a6ff00'},f:['label','names','color','card']},
  clock:{n:'Clock',def:{w:300,h:110,h24:true},f:['h24','color','card']},
  text:{n:'Label',def:{w:320,h:70,text:'Label'},f:['text','color']}
@@ -47,6 +49,7 @@ const ICON={gear:'<text x="22" y="24" text-anchor="middle" font-size="26" font-w
  pedals:'<rect x="9" y="4" width="7" height="22" rx="2" fill="currentColor" opacity=".2"/><rect x="9" y="12" width="7" height="14" rx="2" fill="#30d158"/><rect x="19" y="4" width="7" height="22" rx="2" fill="currentColor" opacity=".2"/><rect x="19" y="20" width="7" height="6" rx="2" fill="#ff3b30"/><rect x="29" y="4" width="7" height="22" rx="2" fill="currentColor" opacity=".2"/>',
  graph:'<polyline points="3,20 9,14 15,17 21,8 27,12 33,6 41,10" fill="none" stroke="#0a84ff" stroke-width="2.2"/>',
  dial:'<circle cx="22" cy="15" r="11" fill="none" stroke="currentColor" stroke-width="2"/><path d="M22 15l6-6" stroke="#ff3b30" stroke-width="2.2" stroke-linecap="round"/><circle cx="22" cy="15" r="2" fill="currentColor"/>',
+ damage:'<rect x="15" y="3" width="14" height="22" rx="5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15 9V7a4 4 0 0 1 4-4h3" fill="none" stroke="#ff3b30" stroke-width="2.6"/><path d="M29 12v6" stroke="#ffb21e" stroke-width="2.6"/><rect x="11" y="6" width="3" height="5" fill="currentColor"/><rect x="30" y="6" width="3" height="5" fill="currentColor"/><rect x="11" y="17" width="3" height="5" fill="currentColor"/><rect x="30" y="17" width="3" height="5" fill="#ffb21e"/>',
  weapon:'<path d="M5 17h22l6-4v-2H5z" fill="currentColor" opacity=".85"/><rect x="7" y="19" width="4" height="5" rx="1" fill="currentColor"/><circle cx="37" cy="12" r="2.5" fill="#a6ff00"/>',
  clock:'<circle cx="22" cy="14" r="10" fill="none" stroke="currentColor" stroke-width="2"/><path d="M22 8v6l4 3" stroke="currentColor" stroke-width="2" fill="none"/>',
  text:'<text x="22" y="20" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Aa</text>'};
@@ -170,14 +173,19 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
     Wg('speed',380,60,900,400,{color:'#ffffff'}),Wg('gear',1320,90,260,360,{color:'#ff6e00'}),Wg('bar',1620,90,260,360,{label:'Boost',prop:P+'TurboPercent',orient:'v',cmode:'position',colors:['#ff6e00','#ffffff']}),Wg('pedals',40,90,300,360,{card:false})])]})});
  /* Wreckfest 2 */
  add('wf2','wf-banger','Banger','A huge health bar that drains to red, plus position, lap, gear and speed. Rugged, rusty orange.',
-  {ShiftFlash:'zone',ShiftColor:[255,255,255],Zones:[rpmZ(),Z({Name:'Health',Start:42,Length:18,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Speed',Start:24,Length:18,Reverse:true,Property:P+'SpeedKmh',Max:200,Colors:[[0,160,255]]})],
-   Dash:theme('#ffb000','Chakra Petch',{bg:'#0b0806',panel:'#1c1510',fx:Object.assign({},FXDEF,{hit:true,pop:true}),pages:[pg('Race',[Wg('bar',40,30,900,150,{label:'Health',prop:P+'CarDamagesMax',invert:true,card:true}),Wg('laps',40,200,300,260,{mode:'pos',label:'Pos',card:true}),
+  {ShiftFlash:'zone',ShiftColor:[255,255,255],Zones:[rpmZ(),Z({Name:'Health',Start:42,Length:18,Property:'Cluster.Health',ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Speed',Start:24,Length:18,Reverse:true,Property:P+'SpeedKmh',Max:200,Colors:[[0,160,255]]})],
+   Dash:theme('#ffb000','Chakra Petch',{bg:'#0b0806',panel:'#1c1510',fx:Object.assign({},FXDEF,{hit:true,pop:true}),pages:[pg('Race',[Wg('bar',40,30,900,150,{label:'Health',prop:'Cluster.Health',card:true}),Wg('laps',40,200,300,260,{mode:'pos',label:'Pos',card:true}),
     Wg('value',360,200,580,130,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',360,350,580,110,{label:'Last',prop:P+'LastLapTime',fmt:'time'}),
     Wg('gear',970,50,300,410,{color:'#ffb000'}),Wg('speed',1300,50,580,260,{card:true}),Wg('tach',1300,330,580,130,{segments:14,card:true})])]})});
  add('wf2','wf-derby','Demolition derby','Survival first: the whole left side is your health, the screen flashes red when you take a hit, and the ring shows damage.',
-  {ShiftFlash:'off',ShiftColor:[255,255,255],Zones:[Z({Name:'Health',Start:0,Length:60,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G],Background:[20,0,0]})],
-   Dash:theme('#ff3b30','Chakra Petch',{bg:'#080404',panel:'#1d0d0d',fx:Object.assign({},FXDEF,{hit:true,vig:true}),pages:[pg('Survive',[Wg('bar',40,30,240,430,{label:'Health',prop:P+'CarDamagesMax',invert:true,orient:'v',card:true}),
-    Wg('value',310,30,600,210,{label:'Damage',prop:P+'CarDamagesMax',fmt:'percent',color:'#ff3b30',card:true}),Wg('laps',310,260,600,200,{mode:'pos',label:'Survivors',card:true}),Wg('gear',950,40,300,420),Wg('speed',1290,40,590,420,{card:true})])]})});
+  {ShiftFlash:'off',ShiftColor:[255,255,255],Zones:[Z({Name:'Health',Start:0,Length:60,Property:'Cluster.Health',ColorMode:'value',Colors:[R,Y,G],Background:[20,0,0]})],
+   Dash:theme('#ff3b30','Chakra Petch',{bg:'#080404',panel:'#1d0d0d',fx:Object.assign({},FXDEF,{hit:true,vig:true}),hits:{flash:'side',color:'#ff2a00',shake:true,cracks:true,crack:70,wasted:'wasted',ring:'side',wreck:true},pages:[pg('Survive',[Wg('bar',40,30,240,430,{label:'Health',prop:'Cluster.Health',orient:'v',card:true}),
+    Wg('damage',300,10,420,460,{health:false,notices:true}),Wg('value',740,30,520,210,{label:'Cars left',prop:'Cluster.CarsLeft',color:'#ff3b30',card:true}),Wg('value',740,260,520,200,{label:'Wrecks',prop:'Cluster.Wrecks',card:true}),Wg('gear',1290,40,260,420),Wg('speed',1570,40,310,420,{card:true})])]})});
+ add('wf2','wf-wreck','Wreck HUD','Like the game\'s own damage display: the car from above with every panel, tyre, engine and gearbox, health with the hit it just took, and damage notices. Cracks build up and WASTED when you\'re done.',
+  {ShiftFlash:'zone',ShiftColor:[255,255,255],Zones:[rpmZ(),Z({Name:'Health',Start:42,Length:18,Property:'Cluster.Health',ColorMode:'value',Colors:[R,Y,[236,236,236]],Background:[20,0,0]})],
+   Dash:theme('#ff9f1c','Chakra Petch',{bg:'#0c0c0e',panel:'#1a1a1e',fx:Object.assign({},FXDEF,{pop:true}),hits:{flash:'side',color:'#ff2a00',shake:true,cracks:true,crack:60,wasted:'wasted',ring:'side',wreck:true},between:'driveby',pages:[pg('Wreck',[
+    Wg('laps',40,30,420,200,{mode:'pos',label:'Position',color:'#ff9f1c',card:true}),Wg('value',40,250,420,210,{label:'Cars left',prop:'Cluster.CarsLeft',card:true}),
+    Wg('damage',720,6,480,468,{health:true,notices:true}),Wg('gear',1230,40,260,420,{color:'#ff9f1c'}),Wg('speed',1510,40,370,260,{card:true}),Wg('tach',1510,320,370,140,{segments:12,card:true})])]})});
  /* Combat */
  add('combat','cb-twisted','Twisted','Acid green and purple: health, armor and special charge bars, ammo and kills, scanlines, and a screen flash when you get hit.',
   {ShiftFlash:'off',Zones:[Z({Name:'Special charge',Start:0,Length:24,Property:'custom:special',Max:1,Colors:[[140,0,255],[255,0,200]],Background:[10,0,20]}),Z({Name:'Health',Start:42,Length:18,Property:'custom:health',ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Armor',Start:24,Length:18,Reverse:true,Property:'custom:armor',Colors:[[0,200,255]],Background:[0,10,25]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[R],Flash:true})],
@@ -341,12 +349,12 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
     Wg('value',1490,220,390,120,{label:'Fuel laps',prop:P+'EstimatedFuelRemaingLaps',dec:1,card:true}),Wg('bar',1080,360,800,100,{label:'Fuel',card:true})]),'race')]})},extra||{}));
  weekend('ac','ac-weekend','Race weekend','Practice, qualifying and race pages that switch by themselves with the session: tyres and temps in practice, a big delta and splits in qualifying, position, fuel and gaps in the race.','#ff3b30','Saira Condensed');
  weekend('fm','fm-weekend','Race weekend','Practice, qualifying and race pages that follow the session on their own, in Motorsport blue: tyres in practice, delta and splits in qualifying, position and fuel in the race.','#00d9ff','Rajdhani');
- add('wf2','wf-events','Race & derby','A race page with position, laps and health that comes up by itself in races, and a derby page with huge health and damage you can flip to.',
-  {Zones:[rpmZ(),Z({Name:'Health',Start:42,Length:18,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[[255,0,0]],Flash:true})],
-   Dash:theme('#ffb000','Chakra Petch',{bg:'#0b0806',panel:'#1c1510',between:'driveby',edges:[hitEdge()],pages:[
-   auto(pg('Race',[Wg('laps',40,30,420,230,{mode:'pos',label:'Position',color:'#ffb000',card:true}),Wg('laps',40,280,420,180,{mode:'laps',label:'Lap',card:true}),Wg('bar',480,30,820,130,{label:'Health',prop:P+'CarDamagesMax',invert:true,colors:['#ff3b30','#ffb21e','#30d158'],card:true}),
+ add('wf2','wf-events','Race & derby','A race page with position, laps and health for banger races, and a derby page with the car damage view, cars left and wrecks that comes up by itself in derby and deathmatch events.',
+  {Zones:[rpmZ(),Z({Name:'Health',Start:42,Length:18,Property:'Cluster.Health',ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[[255,0,0]],Flash:true})],
+   Dash:theme('#ffb000','Chakra Petch',{bg:'#0b0806',panel:'#1c1510',between:'driveby',edges:[hitEdge()],modePages:{race:0,derby:1,deathmatch:1},hits:{flash:'side',color:'#ff2a00',shake:true,cracks:true,crack:50,wasted:'wasted',ring:'side',wreck:true},pages:[
+   auto(pg('Race',[Wg('laps',40,30,420,230,{mode:'pos',label:'Position',color:'#ffb000',card:true}),Wg('laps',40,280,420,180,{mode:'laps',label:'Lap',card:true}),Wg('bar',480,30,820,130,{label:'Health',prop:'Cluster.Health',colors:['#ff3b30','#ffb21e','#30d158'],card:true}),
     Wg('speed',480,180,420,280,{card:true}),Wg('gear',920,180,380,280,{color:'#ffb000'}),Wg('value',1320,30,560,140,{label:'Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1320,190,560,130,{label:'Best',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('tach',1320,340,560,120,{segments:14,card:true})]),'race'),
-   pg('Derby',[Wg('bar',40,30,1840,220,{label:'Health',prop:P+'CarDamagesMax',invert:true,colors:['#ff3b30','#ffb21e','#30d158'],card:true}),Wg('lamp',40,270,600,190,{label:'HIT',prop:'custom:hit',color:'#ff2020'}),Wg('speed',660,270,600,190,{card:true}),Wg('gear',1280,270,600,190,{color:'#ffb000'})])]})});
+   pg('Derby',[Wg('damage',40,6,460,468,{health:true,notices:true}),Wg('value',540,30,520,210,{label:'Cars left',prop:'Cluster.CarsLeft',color:'#ffb000',card:true}),Wg('value',540,260,520,200,{label:'Wrecks',prop:'Cluster.Wrecks',card:true}),Wg('speed',1100,30,780,250,{card:true}),Wg('gear',1100,300,780,160,{color:'#ffb000'})])]})});
  add('combat','cb-modes','Arena & roam','For your combat mod: the fight page in arena matches (anything with a race position), and a lighter roam page with speed, gear and health in free roam.',
   {ShiftFlash:'off',Zones:[Z({Name:'Health',Start:42,Length:18,Property:'custom:health',ColorMode:'value',Colors:[R,Y,G],Background:[25,0,0]}),Z({Name:'Special',Start:0,Length:24,Property:'custom:special',Max:1,Colors:[[140,0,255],[255,0,200]]}),Z({Name:'Hit',Type:'flag',Start:0,Length:60,Property:'custom:hit',Colors:[R],Flash:true})],
    Dash:theme('#b04bff','Orbitron',{bg:'#07040c',panel:'#150b22',fx:Object.assign({},FXDEF,{neon:true,scan:true,hit:true}),between:'driveby',edges:[hitEdge()],pages:[
@@ -357,7 +365,7 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
 }
 const PRESETS=TEMPLATES;
 const defTpl=gk=>{const t=TEMPLATES();return t.find(x=>x.game==gk)||t[t.length-1]};
-const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'ambient',AmbientSpeed:1,ImpactG:2,IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
+const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'ambient',AmbientSpeed:1,ImpactG:2,HitSensitivity:7,HitSwapSides:false,Wf2Port:23124,IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
 function norm(c){
  c=c||{};if(!c.DashKeep){c.AutoLaunchDash=true;c.DashKeep=true}   // 6.10: the cluster stays open by default
 const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];
@@ -365,13 +373,19 @@ const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[
  c.Profiles.forEach(p=>{p.Zones=p.Zones||[];p.ShiftColor=p.ShiftColor||[0,80,255];p.ShiftFlash=p.ShiftFlash||'zone';p.Game=p.Game||'Default';
   if(!p.Dash){const g=GAMES.find(g=>g.g.split('|').some(a=>a.toLowerCase()==p.Game.split('|')[0].toLowerCase()));p.Dash=JSON.parse(JSON.stringify(defTpl(g?g.k:'any').p.Dash))}
   const D=p.Dash;if(!Array.isArray(D.pages)){D.pages=[pg('Main',D.widgets||[])];delete D.widgets}if(!D.pages.length)D.pages.push(pg('Main',[]));
-  D.fx=Object.assign({},FXDEF,D.fx||{});D.fxo=fxoNorm(D.fxo);ensureEdges(D);D.units=D.units||'kmh'});
+  D.fx=Object.assign({},FXDEF,D.fx||{});D.fxo=fxoNorm(D.fxo);ensureEdges(D);D.units=D.units||'kmh';healthFix(p)});
  // first load of an older/plain config: add the game profiles that aren't there yet (once)
  if(!c.PresetsAdded){GAMES.forEach(g=>{const al=g.g.split('|').map(a=>a.toLowerCase());if(!c.Profiles.some(p=>p.Game.split('|').some(a=>al.includes(a.trim().toLowerCase()))))c.Profiles.push(JSON.parse(JSON.stringify(defTpl(g.k).p)))});c.PresetsAdded=true}
  if(!c.Profiles.length)c.Profiles=d.Profiles;
  return c;
 }
 
+// 6.23: health gauges read Cluster.Health (works in Wreckfest 2, mods sending health, and games with a damage value)
+function healthFix(p){const D=p.Dash,isH=(n,pr,inv)=>pr==P+'CarDamagesMax'&&inv&&/health|hp/i.test(n||'');
+ (D.pages||[]).forEach(g=>(g.widgets||[]).forEach(w=>{if(isH(w.label,w.prop,w.invert)){w.prop='Cluster.Health';w.invert=false;w.min=0;w.max=100}}));
+ (p.Zones||[]).forEach(z=>{if(isH(z.Name,z.Property,z.Invert)){z.Property='Cluster.Health';z.Invert=false;z.Min=0;z.Max=100}})}
+// test buttons in the studio: a hit from a given side, or being wrecked, shown on the preview and the cluster
+const DEMO_EV={hit:null,wreck:0,seq:0};
 /* ---------- demo lap (also fills anything the test bench doesn't set) ---------- */
 function demo(T){
  const t=T%24;let g,rp,thr,brk,spd,clu=0;
@@ -391,6 +405,13 @@ function demo(T){
  ['FrontLeft','FrontRight','RearLeft','RearRight'].forEach((c,i)=>{s('TyreTemperature'+c,82+i*4+8*Math.sin(T/5+i));s('TyrePressure'+c,26.8+i*.2+.3*Math.sin(T/6+i));s('TyreWear'+c,92-i*3-(T*.1)%20)});
  ['Green','Yellow','Blue','White','Checkered'].forEach(f=>s('Flag_'+f,0));s('SpotterCarLeft',(T%10)>6&&(T%10)<7.6?1:0);s('SpotterCarRight',(T%10)>7.2&&(T%10)<8.8?1:0);
  o['PersistantTrackerPlugin.SessionBestLiveDeltaSeconds']=Math.sin(T/3)*.45;o['PersistantTrackerPlugin.AllTimeBestLiveDeltaSeconds']=.3+Math.sin(T/3)*.45;o['PersistantTrackerPlugin.EstimatedLapTime']=101+Math.sin(T/3)*.45;
+ // hits, health and damage: a knock every few seconds from a different side, health and panels wearing down
+ const hs=Math.floor(T/4.5),hf=T-hs*4.5,ha=((hs*137)%360)-180,hv=.2+.6*((hs*.37)%1),hl=Math.max(0,100-dmg),ev=DEMO_EV,evh=ev.hit&&performance.now()-ev.hit.t<1200;
+ const imp=evh||hf<.25+.5*hv,sev=evh?ev.hit.sev:hv,ang=evh?ev.hit.ang:ha,na=((ang%360)+540)%360-180,st=k=>Math.max(0,Math.min(4,Math.floor(dmg/100*5+k)));
+ Object.assign(o,{'Cluster.Health':Math.round(hl),'Cluster.Damage':dmg/100,'Cluster.Wrecked':performance.now()<ev.wreck?1:0,'Cluster.HitSeq':hs+ev.seq,'Cluster.Impact':imp?1:0,'Cluster.HitSeverity':imp?sev:0,'Cluster.HitAngle':ang,'Cluster.ImpactG':imp?sev*6:0,
+  'Cluster.HitFront':imp&&Math.abs(na)<=60?1:0,'Cluster.HitRear':imp&&Math.abs(na)>=120?1:0,'Cluster.HitLeft':imp&&na<-30&&na>-150?1:0,'Cluster.HitRight':imp&&na>30&&na<150?1:0,
+  'Cluster.Dmg.ArmorFL':st(.4),'Cluster.Dmg.ArmorFR':st(-.2),'Cluster.Dmg.ArmorSL':st(.8),'Cluster.Dmg.ArmorSR':st(-.6),'Cluster.Dmg.ArmorRL':st(.1),'Cluster.Dmg.ArmorRR':st(-.9),'Cluster.Dmg.TireFL':st(-1.5),'Cluster.Dmg.TireFR':st(-2.2),'Cluster.Dmg.TireRL':st(-2.8),'Cluster.Dmg.TireRR':st(-1.9),
+  'Cluster.Dmg.SuspFL':st(-1.2),'Cluster.Dmg.Engine':st(-1.7),'Cluster.Dmg.Gearbox':st(-2.5),'Cluster.CarsLeft':Math.max(2,12-Math.floor(T/20)%11),'Cluster.CarsTotal':12,'Cluster.Wrecks':Math.floor(T/30)%9});
  Object.assign(o,{'custom:health':100-dmg,'custom:armor':50+40*Math.sin(T/5),'custom:special':(T%8)/8,'custom:hit':T%9<.35?1:0,'custom:ammo':30-Math.floor(T%30),'custom:ammo_max':30,'custom:weapon_slot':1+Math.floor(T/30)%5,'custom:weapon':['Machine gun','Missiles','Napalm','Mines','Ricochet'][Math.floor(T/30)%5],'custom:kills':Math.floor(T/9)%20});
  return o;
 }
@@ -416,11 +437,39 @@ const tyreCol=(mode,v)=>{if(v==null||isNaN(v))return'#ffffff14';if(mode=='temp')
 const carInfo=t=>{const n=String(t._Car||''),m=n.match(/\b(19[0-9]{2}|20[0-9]{2})\b/);return{name:n,year:m?+m[1]:null,pi:+t._CarPI||0,cyl:+t._Cyl||0,drive:t._Drive==null?null:+t._Drive}};
 const CAR_RULES={before:['Built before',(c,v)=>c.year!=null&&c.year<+v],from:['Built in or after',(c,v)=>c.year!=null&&c.year>=+v],name:['Name contains',(c,v)=>!!v&&c.name.toLowerCase().includes(String(v).toLowerCase())],
  cyl:['Cylinders at least',(c,v)=>c.cyl>=+v&&c.cyl>0],cylmax:['Cylinders at most',(c,v)=>c.cyl>0&&c.cyl<=+v],pi:['Performance index at least',(c,v)=>c.pi>=+v],drive:['Drivetrain is',(c,v)=>c.drive!=null&&c.drive==+v]};
-const RACE_TYPES=[['free roam','Free roam'],['race','Any race'],['circuit','Circuit (laps)'],['sprint','Sprint (A to B)'],['qualify','Qualifying'],['practice','Practice'],['time trial','Time trial'],['drift','Drift'],['derby','Derby']];
+const RACE_TYPES=[['free roam','Free roam'],['race','Any race'],['circuit','Circuit (laps)'],['sprint','Sprint (A to B)'],['qualify','Qualifying'],['practice','Practice'],['time trial','Time trial'],['drift','Drift'],['derby','Derby / last man standing'],['deathmatch','Deathmatch']];
 function autoPage(p,t){const d=p.Dash,n=(d.pages||[]).length;if(!n)return-1;const ok=i=>i!=null&&i!==''&&+i>=0&&+i<n;
  const c=carInfo(t);for(const r of d.carRules||[]){const R=CAR_RULES[r.when];if(R&&R[1](c,r.v)&&ok(r.page))return+r.page}
  const mp=d.modePages||{};if(t._Sub&&ok(mp[t._Sub]))return+mp[t._Sub];if(t._Mode&&ok(mp[t._Mode]))return+mp[t._Mode];
  const i=(d.pages||[]).findIndex(x=>x.auto&&(x.auto==t._Sub||x.auto==t._Mode));return i}
+/* ---------- car damage: top-down car like Wreckfest 2's HUD; parts 0 ok .. 4 destroyed ---------- */
+const DSTATE=['#ececec','#ffd84a','#ff9f1c','#ff3b1f','#3a3a40'];
+const DCAR=`<rect x="34" y="14" width="52" height="142" rx="14" fill="#00000055"/>`+
+ [['FL','M58 10H48A18 18 0 0 0 30 28V50'],['FR','M62 10H72A18 18 0 0 1 90 28V50'],['SL','M30 55V115'],['SR','M90 55V115'],['RL','M30 120V142A18 18 0 0 0 48 160H58'],['RR','M90 120V142A18 18 0 0 1 72 160H62']].map(([k,d])=>`<path data-p="${k}" d="${d}" fill="none" stroke-width="7" stroke-linecap="butt"/>`).join('')+
+ [['tFL',16,30],['tFR',96,30],['tRL',16,112],['tRR',96,112]].map(([k,x,y])=>`<rect data-p="${k}" x="${x}" y="${y}" width="8" height="28" rx="2"/>`).join('')+
+ `<g data-p="eng" data-f="1"><path data-p="eng" data-f="1" d="M50 60h4v-4h12v4h4l3 4h3v-3h3v12h-3v-3h-3l-3 4H50l-3-3v-3h-3v-4h3v-3z"/></g>`+
+ `<g><path data-p="gbx" d="M51 92v18M60 92v18M69 92v18M51 101h18" fill="none" stroke-width="3" stroke-linecap="round"/><circle data-p="gbx" data-f="1" cx="51" cy="92" r="3"/><circle data-p="gbx" data-f="1" cx="60" cy="92" r="3"/><circle data-p="gbx" data-f="1" cx="69" cy="92" r="3"/><circle data-p="gbx" data-f="1" cx="51" cy="110" r="3"/><circle data-p="gbx" data-f="1" cx="60" cy="110" r="3"/></g>`;
+function dmgGroups(t){const v=k=>{const x=t['Cluster.Dmg.'+k];return x==null||x===''||isNaN(+x)?null:+x},mx=(...ks)=>{let m=null;for(const k of ks){const x=v(k);if(x!=null)m=Math.max(m??0,x)}return m};
+ return{FL:v('ArmorFL'),FR:v('ArmorFR'),SL:v('ArmorSL'),SR:v('ArmorSR'),RL:v('ArmorRL'),RR:v('ArmorRR'),tFL:mx('TireFL','SuspFL','HubFL'),tFR:mx('TireFR','SuspFR','HubFR'),tRL:mx('TireRL','SuspRL','HubRL'),tRR:mx('TireRR','SuspRR','HubRR'),
+  eng:mx('Engine','HeadGasket','Radiator','Pistons','OilPan','Coolant','Oil','EndBearings','Misfire','RadiatorLeak'),gbx:mx('Gearbox','ShaftFL','ShaftFR','ShaftRL','ShaftRR'),
+  susp:mx('SuspFL','SuspFR','SuspRL','SuspRR','HubFL','HubFR','HubRL','HubRR'),tire:mx('TireFL','TireFR','TireRL','TireRR'),leak:mx('RadiatorLeak'),brake:mx('BrakeFL','BrakeFR','BrakeRL','BrakeRR')}}
+function dmgNote(a,b){const up=(k,n=2)=>(b[k]??0)>=n&&(b[k]??0)>(a[k]??0);
+ return up('eng',4)?'ENGINE FAILING':up('tire',4)?'TIRE BLOWN':up('leak',1)?'RADIATOR LEAKING':up('eng')?'ENGINE DAMAGED':up('gbx')?'GEARBOX DAMAGED':up('susp')?'SUSPENSION DAMAGED':up('tire')?'TIRE DAMAGED':up('brake')?'BRAKES DAMAGED':null}
+
+/* ---------- hits: flash on the side you were hit from, shake, cracks that build up, and a wrecked screen ---------- */
+const HITDEF={flash:'side',color:'#ff2a00',shake:true,cracks:false,crack:60,wasted:'off',text:'WASTED',ring:'side',wreck:true};
+const CRACKS={list:[],ang:0};
+const edgePt=(a,ix=.93,iy=.86)=>{const r=a*Math.PI/180,dx=Math.sin(r),dy=-Math.cos(r),k=Math.min(960/Math.max(1e-6,Math.abs(dx)),240/Math.max(1e-6,Math.abs(dy)));return[960+dx*k*ix,240+dy*k*iy]};
+function drawCrack(x,c){const g=x,R=(()=>{let s=c.seed;return()=>(s=(s*16807)%2147483647)/2147483647})(),n=4+Math.round(c.sev*6),L=50+c.sev*210;
+ const line=(pts,w,a)=>{g.beginPath();g.moveTo(pts[0][0],pts[0][1]);for(const p of pts)g.lineTo(p[0],p[1]);g.lineWidth=w;g.strokeStyle=a;g.stroke()};
+ const ray=(x0,y0,ang,len,w)=>{const pts=[[x0,y0]];let x1=x0,y1=y0,a=ang,d=0;while(d<len){const st=10+R()*24;a+=(R()-.5)*.7;x1+=Math.cos(a)*st;y1+=Math.sin(a)*st;d+=st;pts.push([x1,y1]);
+   if(R()<.12&&w>.8)ray(x1,y1,a+(R()-.5)*1.6,(len-d)*.55,w*.7)}
+  g.save();g.translate(1.2,1.2);line(pts,w+.8,'rgba(0,0,0,.55)');g.restore();line(pts,w,'rgba(235,245,255,.62)');line(pts,w*.4,'rgba(255,255,255,.9)')};
+ for(let i=0;i<n;i++)ray(c.x,c.y,i/n*Math.PI*2+R()*.5,L*(.45+R()*.7),1.6+c.sev);
+ for(let r=14+R()*8;r<26+c.sev*40;r+=12+R()*14){g.beginPath();for(let i=0;i<n;i++){const a0=i/n*Math.PI*2+R()*.4,a1=a0+.5+R()*.4;if(R()<.6){g.moveTo(c.x+Math.cos(a0)*r,c.y+Math.sin(a0)*r);g.lineTo(c.x+Math.cos(a1)*(r+R()*6),c.y+Math.sin(a1)*(r+R()*6))}}g.lineWidth=1.2;g.strokeStyle='rgba(235,245,255,.5)';g.stroke()}
+ const sp=g.createRadialGradient(c.x,c.y,0,c.x,c.y,10+c.sev*16);sp.addColorStop(0,'rgba(255,255,255,.55)');sp.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=sp;g.beginPath();g.arc(c.x,c.y,10+c.sev*16,0,7);g.fill()}
+function newCrack(ang,sev){const[x,y]=edgePt(ang+(Math.random()-.5)*50,.35+Math.random()*.6,.35+Math.random()*.55);return{x,y,sev:Math.max(.25,Math.min(1,sev)),seed:1+Math.floor(Math.random()*2e9)}}
+
 function buildDash(host,prof,editable,page){
  const d=prof.Dash,pages=d.pages||[{widgets:d.widgets||[]}],P0=pages[((page||0)%pages.length+pages.length)%pages.length],fx=Object.assign({},FXDEF,d.fx||{}),shiftCol=hex(prof.ShiftColor||[0,80,255]);
  host.innerHTML='';host.style.color=d.text;host.style.fontFamily=FONTS[d.font]||FONTS['Saira Condensed'];host.style.setProperty('--wp',d.panel);host.style.setProperty('--acc',d.accent);
@@ -462,6 +511,16 @@ function buildDash(host,prof,editable,page){
     if(n!=lastN){lastN=n;b.textContent=n;if(F&&F.pop){b.classList.remove('gp');void b.offsetWidth;b.classList.add('gp')}}
     const idx=slot>0?slot-1:names.findIndex(x=>x.toLowerCase()==n.toLowerCase());pips.forEach((p,i)=>{p.style.background=i==idx?col:'#ffffff1c'});
     const a=t['custom:ammo'],mx=t['custom:ammo_max'];am.textContent=a==null?'':Math.round(a)+(mx>0?' / '+Math.round(mx):'')}}
+  else if(w.type=='damage'){const dc=w.color||'#ececec',fsz=Math.min(w.w*.075,w.h*.07),hh=w.health?Math.min(w.h*.17,96):0,nh=w.notices?Math.min(w.h*.12,60):0;
+   el.innerHTML=`${w.notices?`<div class="dn" style="height:${nh}px;font-size:${nh*.46}px"><span></span></div>`:''}<svg class="dcar" viewBox="10 4 100 162" style="height:calc(100% - ${hh+8}px)">${DCAR}</svg>${w.health?`<div class="dh" style="height:${hh}px"><b style="font-size:${hh*.62}px"></b><div class="dseg">${'<i></i>'.repeat(8)}</div><em style="font-size:${hh*.34}px"></em></div>`:''}`;
+   const q=k=>el.querySelector(k),pr=k=>[...el.querySelectorAll('[data-p="'+k+'"]')],parts={};['FL','FR','SL','SR','RL','RR','tFL','tFR','tRL','tRR','eng','gbx'].forEach(k=>parts[k]=pr(k));
+   const hb=q('.dh b'),segs=[...el.querySelectorAll('.dseg i')],chip=q('.dh em'),nt=q('.dn'),ntx=nt&&nt.firstChild;let prevG=null,prevH=null,lossT=-1e9,loss=0,noteT=-1e9;
+   u=(t,fl,F,now)=>{const g=dmgGroups(t);for(const k in parts){const v=g[k];parts[k].forEach(e=>{const c=v==null?'#ffffff2a':DSTATE[v];e.getAttribute('fill')=='none'||e.tagName=='path'&&!e.dataset.f?e.style.stroke=c:e.style.fill=c})}
+    if(prevG){const n=dmgNote(prevG,g);if(n&&ntx){ntx.textContent=n;noteT=now}}prevG=g;if(nt)nt.classList.toggle('on',now-noteT<3200);
+    if(hb){const h=t['Cluster.Health'],hv=h==null||h===''||isNaN(+h)?null:Math.max(0,Math.min(100,+h));hb.textContent=hv==null?'–':Math.round(hv);
+     const col=hv==null?'#ffffff30':hv<35?'#ff3b30':hv<60?'#ffb21e':dc;hb.style.color=hv!=null&&hv<35?'#ff3b30':dc;
+     segs.forEach((e,i)=>{const f=hv==null?0:Math.max(0,Math.min(1,hv/12.5-i));e.style.background=f>0?col:'#ffffff26';e.style.opacity=f>0?(.35+.65*f).toFixed(2):1});
+     if(prevH!=null&&hv!=null&&hv<prevH-.5){loss=(now-lossT<2500?loss:0)+(prevH-hv);lossT=now}prevH=hv;chip.textContent='−'+Math.round(loss);chip.style.opacity=now-lossT<2500?1:0}}}
   else if(w.type=='clock'){el.innerHTML=`<b style="font-size:${Math.min(w.h*.6,w.w*.26)}px;color:${col}"></b>`;const b=el.firstChild;u=()=>{b.textContent=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:!w.h24})}}
   else if(w.type=='laps'){el.innerHTML=`<span class="lb" style="font-size:${lb}px">${esc(w.label)}</span><b style="font-size:${Math.min(w.h*.5,w.w*.2)}px;color:${col}"></b>`;const b=el.lastChild;
    let most=0;   // largest position seen this race: some games (Forza) under-report the field size
@@ -497,7 +556,7 @@ function buildDash(host,prof,editable,page){
    else{el.innerHTML='<i></i>'.repeat(n);const seg=[...el.children],center=w.style=='center';
     const sc=seg.map((_,i)=>{const pos=center?Math.min(i,n-1-i)/((n-1)/2):i/(n-1);return hex(cs[Math.min(cs.length-1,Math.floor(pos*cs.length*.999))])});
     u=(t,fl)=>{const k=lev(t);seg.forEach((s,i)=>{const on=center?Math.min(i,n-1-i)<Math.round(k*n/2):i<Math.round(k*n);s.style.background=t._Shift?(fl?shiftCol:'#ffffff12'):on?sc[i]:'#ffffff12'})}}}
-  if(editable&&w.id==selW){el.classList.add('sel');const r=document.createElement('div');r.className='rz';el.appendChild(r)}
+  if(editable&&w.id==selW){el.classList.add('sel');el.insertAdjacentHTML('beforeend',['nw','n','ne','e','se','s','sw','w'].map(h=>`<div class="rz rz-${h}" data-h="${h}"></div>`).join(''))}
   host.appendChild(el);ups.push(u);
  }
  // flair overlays
@@ -528,6 +587,12 @@ function buildDash(host,prof,editable,page){
  const px=Object.assign({on:false,color:'#ffb21e',rear:true,gap:0.6},d.prox||{});let pxEl=null;
  if(px.on){pxEl=ov('prx');pxEl.style.setProperty('--pc',px.color);pxEl.innerHTML=['l','r','b'].map(k=>`<div class="px px-${k}">${'<i></i>'.repeat(k=='b'?7:4)}</div>`).join('')}
  const pxL=pxEl&&pxEl.querySelector('.px-l'),pxR=pxEl&&pxEl.querySelector('.px-r'),pxB=pxEl&&pxEl.querySelector('.px-b');
+ // hits: flash from the side you were hit, shake, cracks, wrecked
+ const hc=Object.assign({},HITDEF,d.hits||{}),hcol=rgb(hc.color||'#ff2a00').join(',');
+ const oHit=hc.flash!='off'&&ov('hit'),oCr=hc.cracks?(()=>{const c=document.createElement('canvas');c.className='ov ov-crack';c.width=1920;c.height=480;host.appendChild(c);return c})():null,crx=oCr&&oCr.getContext('2d');
+ const oW=hc.wasted!='off'&&ov('wst');if(oW)oW.innerHTML=`<b>${esc(hc.wasted=='wrecked'?'WRECKED':hc.wasted=='custom'?(hc.text||'WASTED'):'WASTED')}</b>`;
+ if(crx)CRACKS.list.forEach(c=>drawCrack(crx,c));let crN=CRACKS.list.length;
+ let hSeq=null,hT=-1e9,hSev=0,hAng=0,wOn=false;
  let hitT=-1e9,lastDmg=null;const bt0=performance.now();
  return(t,fl)=>{const now=performance.now(),F=t._FxOff?{}:fx;
   if(F.boot&&now-bt0<fo.boot.ms){const k=Math.sin(Math.min(1,(now-bt0)/fo.boot.ms)*Math.PI);t=Object.assign({},t,{_RpmPct:60+40*k,_Shift:false})}
@@ -550,5 +615,15 @@ function buildDash(host,prof,editable,page){
   if(oScan)oScan.style.display=on?'':'none';if(oVig)oVig.style.display=on?'':'none';
   if(pxEl){const L=Number(t[P+'SpotterCarLeft'])>0,Rr=Number(t[P+'SpotterCarRight'])>0,g=Number(t['PersistantTrackerPlugin.DriverBehind_00_Gap']),B=px.rear&&g>0&&g<px.gap;
    pxL.classList.toggle('on',L);pxR.classList.toggle('on',Rr);pxB.classList.toggle('on',B);if(B)pxB.style.opacity=(0.35+0.65*(1-g/px.gap)).toFixed(2)}
+  const sq=t['Cluster.HitSeq'];if(sq!=null&&sq!==hSeq){if(hSeq!=null&&on){hT=now;hSev=Math.max(.15,+t['Cluster.HitSeverity']||.4);hAng=+t['Cluster.HitAngle']||0;CRACKS.ang=hAng;
+    if(crx&&hSev>=.55&&CRACKS.list.length<4+hc.crack/7){const c=newCrack(hAng,hSev);CRACKS.list.push(c)}}hSeq=sq}
+  const hk=on?Math.max(0,1-(now-hT)/(260+760*hSev)):0;
+  if(oHit){oHit.style.opacity=hk.toFixed(3);if(hk>0){if(hc.flash=='all')oHit.style.background=`radial-gradient(ellipse at center,transparent ${Math.round(62-40*hSev)}%,rgba(${hcol},.9) 100%)`;
+    else{const[x,y]=edgePt(hAng,1,1);oHit.style.background=`radial-gradient(ellipse ${Math.round(28+55*hSev)}% ${Math.round(70+150*hSev)}% at ${(x/19.2).toFixed(1)}% ${(y/4.8).toFixed(1)}%,rgba(${hcol},.95) 0%,rgba(${hcol},.45) 38%,rgba(${hcol},0) 100%)`}}}
+  if(hc.shake){const a=hk>0?hk*hk*(4+16*hSev):0;host.style.translate=a>.3?`${((Math.random()-.5)*2*a).toFixed(1)}px ${((Math.random()-.5)*a).toFixed(1)}px`:''}
+  if(crx){const dmg=+t['Cluster.Damage']||0;if(dmg<.02&&CRACKS.list.length){CRACKS.list=[];crx.clearRect(0,0,1920,480);crN=0}
+   const want=Math.floor(dmg*(2+hc.crack/9));while(CRACKS.list.length<want)CRACKS.list.push(newCrack(CRACKS.ang+(Math.random()-.5)*200,.3+dmg*.5));
+   while(crN<CRACKS.list.length)drawCrack(crx,CRACKS.list[crN++]);oCr.style.opacity=on?1:0}
+  if(oW){const w2=on&&Number(t['Cluster.Wrecked'])>0;if(w2!=wOn){wOn=w2;oW.classList.toggle('on',w2);host.classList.toggle('wrecked',w2)}}
  };
 }

@@ -58,6 +58,14 @@ namespace LianLiRing
     {
         public string accent { get; set; }
         public string bg { get; set; }
+        public HitsInfo hits { get; set; }
+    }
+
+    public class HitsInfo
+    {
+        public string ring { get; set; } = "side";    // side (LEDs facing the hit) | all | off
+        public string color { get; set; } = "#ff2a00";
+        public bool wreck { get; set; } = true;        // ring pulses red and fades when you're wrecked
     }
 
     public class Config
@@ -68,7 +76,10 @@ namespace LianLiRing
         public int FlashHz { get; set; } = 8;
         public double FallbackShiftPercent { get; set; } = 97;   // "Shift at": % of the rev limit that counts as time to shift
         public double AmbientSpeed { get; set; } = 1;           // standby ring/screen colour drift speed
-        public double ImpactG { get; set; } = 2.0;              // a sudden jump in g-force this big counts as a hit
+        public double ImpactG { get; set; } = 2.0;              // (old) replaced by HitSensitivity
+        public int HitSensitivity { get; set; } = 7;            // 1 = only big crashes .. 10 = every nudge
+        public bool HitSwapSides { get; set; } = false;         // for games that report sideways g the other way round
+        public int Wf2Port { get; set; } = 23124;               // Wreckfest 2 also sends its telemetry here (0 = off)
         public int[] IdleColor { get; set; } = { 20, 0, 40 };
         public string IdleMode { get; set; } = "ambient";   // no game running: ambient (matches the standby screen) | glow | breathe | off
         public int IdleOffMinutes { get; set; } = 0;         // ring sleeps (goes dark) after this long with no game; 0 = never
@@ -120,9 +131,11 @@ namespace LianLiRing
             _running = true;
             _worker = new Thread(WorkerLoop) { IsBackground = true, Name = "LianLiRing" };
             _worker.Start();
+            _wf = new WreckfestFeed(Log);
+            new Thread(() => { Thread.Sleep(4000); if (_c.Wf2Port > 0) Wf2Setup = WreckfestFeed.EnsureGameSendsTo(_c.Wf2Port, Log); }) { IsBackground = true }.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
-            Log("Plugin started (v6.22)");
+            Log("Plugin started (v6.23)");
             DashWanted = true;
             new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
         }
@@ -155,6 +168,7 @@ namespace LianLiRing
             Thread.Sleep(100);
             _running = false;
             try { _udp?.Close(); } catch { }
+            _wf?.Stop();
             _server?.Stop();
             _worker?.Join(1000);
         }
@@ -196,7 +210,8 @@ namespace LianLiRing
             string selected = Str(pm, "DataCorePlugin.CurrentGame") ?? data.GameName ?? "";   // the game picked in SimHub
             string phase = Phase(pm, open, running);
             string raceMode = RaceMode(pm, running);
-            if (running && _c != null) ImpactUpdate(pm, _c);
+            if (open && _c != null && IsWf2(openGame)) _wf?.FromSimHub(pm.GetPropertyValue("DataCorePlugin.GameRawData"));
+            if (running && _c != null) ImpactUpdate(pm, _c, game); else if (!open) ResetDamage();
             SaveLimitersSoon();
             if (open && openGame != _lastOpenGame) { _lastOpenGame = openGame; DashWanted = true; if (_server != null) _server.UserClosedDash = false; }   // a game started: make sure the cluster is up
             if (!open) _lastOpenGame = "";
@@ -298,6 +313,7 @@ namespace LianLiRing
                     frame[phys] = i < lit ? col : new byte[3];
                 }
             }
+            if (running && p != null && !sim) HitRing(frame, p, c);
             if (RingOff) frame = Blank();
             lock (_lock) { _frame = frame; _dirty = true; }
 
@@ -321,7 +337,8 @@ namespace LianLiRing
                     ["IsRaceOn"] = Plain(pm, "DataCorePlugin.GameRawData.IsRaceOn"), ["RawRpm"] = Plain(pm, "DataCorePlugin.GameRawData.CurrentEngineRpm"),
                     ["Running"] = running, ["Session"] = Str(pm, "DataCorePlugin.GameData.SessionTypeName"), ["Position"] = Plain(pm, "DataCorePlugin.GameData.Position"),
                     ["TotalLaps"] = Plain(pm, "DataCorePlugin.GameData.TotalLaps"), ["Lap"] = Plain(pm, "DataCorePlugin.GameData.CurrentLap"),
-                    ["Smash"] = Plain(pm, "DataCorePlugin.GameRawData.SmashableVelDiff") } : null, ["_Intro"] = IntroSeq, ["_Forced"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000,
+                    ["Smash"] = Plain(pm, "DataCorePlugin.GameRawData.SmashableVelDiff"),
+                    ["Wf2"] = _wf != null && _wf.Fresh ? _wf.Source + " health " + _wf.Health + " mode " + _wf.GameMode + " status " + _wf.Status : (Wf2Setup ?? "no feed") } : null, ["_Intro"] = IntroSeq, ["_Forced"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000,
                 ["_Best"] = open ? Plain(pm, "DataCorePlugin.GameData.BestLapTime") : null,
                 ["_Pos"] = open ? Plain(pm, "DataCorePlugin.GameData.Position") : null, ["_Open"] = open, ["_OpenGame"] = openGame, ["_Selected"] = selected,
                 ["_SelProfile"] = ProfileIndex(c, open ? openGame : selected),
@@ -339,7 +356,7 @@ namespace LianLiRing
                 }
                 foreach (var kv in _custom) snap["custom:" + kv.Key] = kv.Value;
                 foreach (var kv in _customText) snap["custom:" + kv.Key] = kv.Value;
-                snap["Cluster.Impact"] = Impact ? 1 : 0; snap["Cluster.ImpactG"] = Impact ? _impactG : 0;
+                foreach (var kv in _cluster) snap[kv.Key] = kv.Value;
                 if (!UdpHitFresh) snap["custom:hit"] = Impact ? 1 : 0;
             }
             Snapshot = snap;
@@ -392,6 +409,12 @@ namespace LianLiRing
         {
             if (!running) { _raceKey = ""; return ""; }
             string st = (Str(pm, "DataCorePlugin.GameData.SessionTypeName") ?? "").Trim().ToLowerInvariant();
+            if (_wf != null && _wf.Fresh && IsWf2(_lastGame))   // Wreckfest 2 says which event this is
+            {
+                if (_wf.GameMode == 1) return "deathmatch";
+                if (_wf.GameMode == 2) return "derby";
+                if (_wf.GameMode == 0) return "race";
+            }
             if (st.Contains("qual")) return "qualify";
             if (st.Contains("practice") || st.Contains("warm")) return "practice";
             if (st.Contains("hot") || st.Contains("time trial") || st.Contains("timetrial") || st.Contains("time attack")) return "time trial";
@@ -489,6 +512,7 @@ namespace LianLiRing
                 case "show-idle": ForcePhase = "idle"; ForceTick = Environment.TickCount; break;   // preview a screen for 20 s
                 case "show-hold": ForcePhase = "menu"; ForceTick = Environment.TickCount; break;
                 case "show-drive": ForcePhase = null; break;
+                case "wf2-setup": return new { ok = true, message = Wf2Setup = WreckfestFeed.EnsureGameSendsTo(_c.Wf2Port > 0 ? _c.Wf2Port : 23124, Log), receiving = _wf != null && _wf.Fresh, source = _wf?.Source };
                 default: return new { ok = false, error = "Unknown action. Try page-next, page-prev, page?value=2, brightness-up, brightness-down, ring-toggle, effects-toggle, startup, show-idle, show-hold, show-drive" };
             }
             Interlocked.Increment(ref SnapSeq);
@@ -566,6 +590,7 @@ namespace LianLiRing
         }
         string _carKey = "", _winCar = "";
         readonly Queue<KeyValuePair<int, double>> _win = new Queue<KeyValuePair<int, double>>();
+        double _topGear, _lowVal; int _lowSeen, _lowTick;
 
         bool IsShift(PluginManager pm, Config c)
         {
@@ -582,7 +607,7 @@ namespace LianLiRing
             {
                 string car = (Str(pm, "DataCorePlugin.GameData.CarId") ?? Str(pm, "DataCorePlugin.GameData.CarModel") ?? "") + "|" + Math.Round(max);
                 if (car != _carKey) _carKey = car;
-                if (car != _winCar) { _winCar = car; _win.Clear(); }
+                if (car != _winCar) { _winCar = car; _win.Clear(); _topGear = 0; _lowSeen = 0; }
                 _limiter.TryGetValue(car, out var lim);
                 double thr = Num(pm, "DataCorePlugin.GameData.Throttle");
                 // on the limiter the revs bounce in a narrow band at full throttle: that band's top is the limiter
@@ -592,7 +617,20 @@ namespace LianLiRing
                 if (!double.IsNaN(thr) && thr > 85 && rpm >= max * 0.8 && _win.Count >= 8 && now - _win.Peek().Key >= 250)
                 {
                     double lo = _win.Min(k => k.Value), hi = _win.Max(k => k.Value);
-                    if (hi - lo <= max * 0.03 && Math.Abs(rpm - _win.Peek().Value) <= max * 0.01 && hi > lim && hi <= max * 1.02) { lim = hi; lock (_limiter) _limiter[car] = lim; _limDirty = true; }
+                    if (hi - lo <= max * 0.03 && Math.Abs(rpm - _win.Peek().Value) <= max * 0.01 && hi <= max * 1.02)
+                    {
+                        double gear = Num(pm, "DataCorePlugin.GameData.Gear");
+                        if (!double.IsNaN(gear) && gear > _topGear) _topGear = gear;
+                        if (hi > lim) { lim = hi; lock (_limiter) _limiter[car] = lim; _limDirty = true; _lowSeen = 0; }
+                        else if (hi < lim * 0.97 && !double.IsNaN(gear) && gear >= 1 && gear < _topGear)
+                        {
+                            // same car, lower limiter than we remember (a different tune or upgrade with the same reported max RPM):
+                            // believe it once it's been seen on two separate pulls, and never in top gear (that could be top speed)
+                            if (now - _lowTick > 1500 && Math.Abs(hi - _lowVal) < max * 0.02) _lowSeen++; else if (Math.Abs(hi - _lowVal) >= max * 0.02) _lowSeen = 1;
+                            _lowVal = hi; _lowTick = now;
+                            if (_lowSeen >= 2) { lim = hi; lock (_limiter) _limiter[car] = lim; _limDirty = true; _lowSeen = 0; }
+                        }
+                    }
                 }
                 double top = lim > 0 ? Math.Min(lim, max) : max;
                 own = rpm / top * 100;
@@ -658,33 +696,201 @@ namespace LianLiRing
         static double Clamp01(double v) => double.IsNaN(v) ? 0 : Math.Max(0, Math.Min(1, v));
         static byte[][] Blank() { var f = new byte[Leds][]; for (int i = 0; i < Leds; i++) f[i] = new byte[3]; return f; }
 
-        // ---- impacts: games like Forza don't report hits, so we spot them as a sudden spike in g-force ----
-        double _gSmooth, _hAvg, _lastSmash; int _samples, _impactUntil, _hitUdpTick = -1000000; double _impactG;
+        // ---- hits, health and damage ----
+        // Most games don't report hits, so we spot them as a sudden change in g-force (the direction of that change says
+        // which side you were hit from). Wreckfest 2 also tells us when a part gets damaged and by how much health,
+        // which is both more sensitive and exact about the side. Everything ends up in Cluster.* properties.
+        internal WreckfestFeed _wf; internal string Wf2Setup;
+        readonly ConcurrentDictionary<string, object> _cluster = new ConcurrentDictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+        double _gSmooth, _hAvg, _lastSmash, _prevSurge = double.NaN, _prevSway = double.NaN, _wear;
+        int _samples, _impactUntil, _hitUdpTick = -1000000, _hitSeq, _lastHitTick = -100000, _lastHealth = -1, _wreckTick = -100000, _lastColl = int.MinValue;
+        double _impactG, _hitSev, _hitAngle; byte[] _lastParts; bool _wrecked; string _dmgGame = "";
         bool Impact => Environment.TickCount - _impactUntil < 0;
         bool UdpHitFresh => Environment.TickCount - _hitUdpTick < 15000;   // a mod sending "hit" over UDP takes priority
+        static bool IsWf2(string g) => (g ?? "").IndexOf("wreckfest", StringComparison.OrdinalIgnoreCase) >= 0;
 
-        void ImpactUpdate(PluginManager pm, Config c)
+        // severity 0..1; angle: where the hit came from, 0 = front, 90 = right, 180 = rear, -90 = left
+        void Hit(double sev, double angle, double g)
         {
+            int now = Environment.TickCount;
+            if (now - _lastHitTick < 120 && sev <= _hitSev) return;   // one crash, not a burst of hits
+            _lastHitTick = now; _hitSeq++;
+            _hitSev = Math.Max(0.05, Math.Min(1, sev)); _hitAngle = angle; _impactG = Math.Round(g, 1);
+            _impactUntil = now + 300 + (int)(500 * _hitSev);
+            _wear = Math.Min(1, _wear + _hitSev * _hitSev * 0.12);    // screen cracks build up from the big ones
+        }
+
+        void ResetDamage() { _wear = 0; _lastParts = null; _lastHealth = -1; _wrecked = false; _prevSurge = _prevSway = double.NaN; _cluster.Clear(); }
+
+        void ImpactUpdate(PluginManager pm, Config c, string game)
+        {
+            if (game != _dmgGame) { _dmgGame = game; ResetDamage(); }
+            int now = Environment.TickCount;
+            double thr = Math.Max(0.35, 3.2 - 0.3 * Math.Max(1, Math.Min(10, c.HitSensitivity)));   // g jump that counts as a hit
+            bool wf = _wf != null && _wf.Fresh && IsWf2(game);
+
+            // g-force: magnitude jump for "was there a hit", the change in the surge/sway vector for "from where"
             double sx = Num(pm, "DataCorePlugin.GameData.AccelerationSurge"), sy = Num(pm, "DataCorePlugin.GameData.AccelerationSway");
             double h = !double.IsNaN(sx) && !double.IsNaN(sy) ? Math.Sqrt(sx * sx + sy * sy) : Num(pm, "DataCorePlugin.GameData.GlobalAccelerationG");
+            if (!double.IsNaN(h))
+            {
+                // some games report m/s² rather than g: tell them apart by the long-run average (normal driving sits well under 2.5 g)
+                _hAvg = _samples == 0 ? h : _hAvg * 0.998 + h * 0.002;
+                if (_samples < 10000) _samples++;
+                double k = _hAvg > 2.5 ? 9.81 : 1;
+                h /= k;
+                double jump = h - _gSmooth;
+                _gSmooth = _gSmooth * 0.85 + h * 0.15;
+                double ds = double.IsNaN(_prevSurge) || double.IsNaN(sx) ? 0 : (sx - _prevSurge) / k, dw = double.IsNaN(_prevSway) || double.IsNaN(sy) ? 0 : (sy - _prevSway) / k;
+                _prevSurge = sx; _prevSway = sy;
+                double dv = Math.Sqrt(ds * ds + dw * dw);
+                double big = Math.Max(jump, dv * 0.8);
+                if (_samples > 180 && big > thr)
+                {
+                    // the car is shoved away from what hit it: a hit from the front pushes you backwards
+                    double fx = -ds, fy = c.HitSwapSides ? dw : -dw;
+                    double ang = dv > 0.2 ? Math.Atan2(fy, fx) * 180 / Math.PI : 0;
+                    if (!wf) Hit((big - thr) / 5 + 0.15, ang, big);
+                    else _wfAngle = ang;   // Wreckfest: keep the direction, the damage tells us the rest
+                }
+            }
+
             double smash = Num(pm, "DataCorePlugin.GameRawData.SmashableVelDiff");   // Forza Horizon 6: speed lost hitting a smashable
-            if (!double.IsNaN(smash) && smash > 0.8 && smash != _lastSmash) { _impactUntil = Environment.TickCount + 450; _impactG = Math.Round(smash / 9.81, 1); }
+            if (!double.IsNaN(smash) && smash > 0.8 && smash != _lastSmash) Hit(Math.Min(1, smash / 12) + 0.1, 0, smash / 9.81);
             _lastSmash = double.IsNaN(smash) ? 0 : smash;
-            if (double.IsNaN(h)) return;
-            // some games report m/s² rather than g: tell them apart by the long-run average (normal driving sits well under 2.5 g)
-            _hAvg = _samples == 0 ? h : _hAvg * 0.998 + h * 0.002;
-            if (_samples < 10000) _samples++;
-            if (_hAvg > 2.5) h /= 9.81;
-            double jump = h - _gSmooth;
-            _gSmooth = _gSmooth * 0.85 + h * 0.15;
-            if (_samples > 180 && jump > Math.Max(0.5, c.ImpactG)) { _impactUntil = Environment.TickCount + 450; _impactG = Math.Round(jump, 1); }
+
+            double health = double.NaN, wear = double.NaN; bool wrecked = false;
+            if (wf)
+            {
+                var w = _wf; var parts = w.Parts;
+                health = w.Health;
+                wrecked = w.Status == 8 || (w.Health == 0 && (w.Status == 2 || w.Status == 8));
+                for (int i = 0; i < parts.Length; i++) _cluster["Cluster.Dmg." + WreckfestFeed.PartNames[i]] = (int)parts[i];
+                _cluster["Cluster.Wrecks"] = w.Wrecks; _cluster["Cluster.Frags"] = w.Frags;
+                _cluster["Cluster.CarsLeft"] = w.GridLeft; _cluster["Cluster.CarsTotal"] = w.GridSize; _cluster["Cluster.EventType"] = w.GameMode;
+                // which side took it: the armour panel (or wheel) that just got worse
+                double ang = double.NaN; int worst = 0;
+                if (_lastParts != null && _lastParts.Length == parts.Length)
+                    for (int i = 0; i < parts.Length; i++)
+                    {
+                        int d = parts[i] - _lastParts[i]; if (d <= 0) continue;
+                        double a = PartAngle(i); if (!double.IsNaN(a) && d >= worst) { worst = d; ang = a; }
+                    }
+                bool hp = _lastHealth >= 0 && w.Health < _lastHealth;
+                bool coll = _lastColl != int.MinValue && w.LastCollision != _lastColl && w.LastCollision > 0;
+                if (hp || worst > 0 || coll)
+                {
+                    double drop = hp ? _lastHealth - w.Health : 0;
+                    double sev = Math.Max(drop / 22.0, worst * 0.3);
+                    if (coll && sev < 0.12) sev = 0.12;
+                    if (sev > 0) Hit(sev + 0.08, !double.IsNaN(ang) ? ang : _wfAngle, drop);
+                }
+                _lastParts = parts; _lastHealth = w.Health; _lastColl = w.LastCollision;
+                wear = 1 - w.Health / 100.0;
+            }
+            else
+            {
+                double ch = Read(pm, "custom:health");
+                double dmax = Num(pm, "DataCorePlugin.GameData.CarDamagesMax");
+                if (!double.IsNaN(ch)) health = ch <= 1.0001 ? ch * 100 : ch;
+                else if (!double.IsNaN(dmax) && dmax > 0) health = 100 - Math.Min(100, dmax);
+                if (!double.IsNaN(health))
+                {
+                    if (_lastHealth >= 0 && health < _lastHealth - 0.5 && !Impact) Hit((_lastHealth - health) / 22.0 + 0.1, _hitAngle, 0);
+                    _lastHealth = (int)Math.Round(health);
+                }
+                double cw = Read(pm, "custom:wrecked");
+                wrecked = (!double.IsNaN(cw) && cw > 0.5) || (!double.IsNaN(ch) && health <= 0.01);
+                foreach (var n in new[] { "FL", "FR", "RL", "RR", "SL", "SR" })   // a mod can send dmg_fl .. dmg_sr as 0..1
+                {
+                    double v = Read(pm, "custom:dmg_" + n.ToLowerInvariant());
+                    if (!double.IsNaN(v)) _cluster["Cluster.Dmg.Armor" + n] = (int)Math.Round(Math.Max(0, Math.Min(1, v)) * 4);
+                }
+                foreach (var n in new[] { "engine", "gearbox" })
+                {
+                    double v = Read(pm, "custom:dmg_" + n);
+                    if (!double.IsNaN(v)) _cluster["Cluster.Dmg." + char.ToUpper(n[0]) + n.Substring(1)] = (int)Math.Round(Math.Max(0, Math.Min(1, v)) * 4);
+                }
+                if (!double.IsNaN(health)) wear = 1 - health / 100;
+            }
+            if (wrecked && !_wrecked) _wreckTick = now;
+            _wrecked = wrecked;
+            if (!double.IsNaN(health) && health >= 99.5 && _wear > 0 && !Impact) _wear = 0;   // repaired / new event: clean screen
+            _cluster["Cluster.Health"] = double.IsNaN(health) ? (object)null : Math.Round(health, 1);
+            _cluster["Cluster.Damage"] = Math.Round(Math.Max(double.IsNaN(wear) ? 0 : wear, _wear), 3);
+            _cluster["Cluster.Wrecked"] = wrecked ? 1 : 0;
+            bool imp = Impact;
+            _cluster["Cluster.Impact"] = imp ? 1 : 0; _cluster["Cluster.ImpactG"] = imp ? _impactG : 0;
+            _cluster["Cluster.HitSeq"] = _hitSeq; _cluster["Cluster.HitSeverity"] = imp ? Math.Round(_hitSev, 2) : 0; _cluster["Cluster.HitAngle"] = Math.Round(_hitAngle);
+            double na = ((_hitAngle % 360) + 540) % 360 - 180;
+            _cluster["Cluster.HitFront"] = imp && Math.Abs(na) <= 60 ? 1 : 0; _cluster["Cluster.HitRear"] = imp && Math.Abs(na) >= 120 ? 1 : 0;
+            _cluster["Cluster.HitRight"] = imp && na > 30 && na < 150 ? 1 : 0; _cluster["Cluster.HitLeft"] = imp && na < -30 && na > -150 ? 1 : 0;
+            if (!UdpHitFresh) _cluster["custom:hit"] = imp ? 1 : 0; else _cluster.TryRemove("custom:hit", out _);
+        }
+        double _wfAngle;
+
+        // which way an armour panel / wheel faces (0 front, 90 right, 180 rear, -90 left); NaN for parts inside the car
+        static double PartAngle(int i)
+        {
+            switch (WreckfestFeed.PartNames[i])
+            {
+                case "ArmorFL": return -35; case "ArmorFR": return 35; case "ArmorSL": return -90; case "ArmorSR": return 90;
+                case "ArmorRL": return -145; case "ArmorRR": return 145;
+                case "TireFL": case "SuspFL": case "HubFL": return -45; case "TireFR": case "SuspFR": case "HubFR": return 45;
+                case "TireRL": case "SuspRL": case "HubRL": return -135; case "TireRR": case "SuspRR": case "HubRR": return 135;
+                case "Radiator": case "RadiatorLeak": return 0;
+                default: return double.NaN;
+            }
+        }
+
+        // ring: light the LEDs facing the hit, and pulse red then fade out when you're wrecked
+        void HitRing(byte[][] frame, Profile p, Config c)
+        {
+            var hs = p?.Dash?.hits ?? new HitsInfo();
+            int now = Environment.TickCount;
+            if (hs.wreck && _wrecked)
+            {
+                double t = (now - _wreckTick) / 1000.0, k = t < 0.25 ? 1 : t < 3 ? (0.5 + 0.5 * Math.Cos((t - 0.25) * 9)) * (1 - (t - 0.25) / 2.75) : 0.06;
+                Fill(frame, new[] { Clamp255(255 * k), Clamp255(20 * k), 0 }, c);
+                return;
+            }
+            string mode = (hs.ring ?? "side").ToLowerInvariant();
+            if (mode == "off" || !Impact) return;
+            int[] col = Hex(hs.color) ?? new[] { 255, 42, 0 };
+            double fade = Math.Max(0, (_impactUntil - now) / (300.0 + 500 * _hitSev));
+            for (int i = 0; i < Leds; i++)
+            {
+                double k = fade;
+                if (mode == "side")
+                {
+                    double d = Math.Abs(((LedAngle(i) - _hitAngle) % 360 + 540) % 360 - 180);
+                    double spread = 50 + 40 * _hitSev;
+                    k *= d >= spread ? 0 : 1 - d / spread;
+                }
+                if (k <= 0.02) continue;
+                int phys = (((c.RingReverse ? -i : i) + c.RingOffset) % Leds + Leds) % Leds;
+                var cur = frame[phys] ?? new byte[3]; var add = Scale(col, c);
+                frame[phys] = new[] { B(cur[0] * (1 - k) + add[0] * k), B(cur[1] * (1 - k) + add[1] * k), B(cur[2] * (1 - k) + add[2] * k) };
+            }
+        }
+
+        // logical LED -> direction around the screen: 0-23 along the top (front), 24-29 right, 30-53 bottom (rear), 54-59 left
+        static double LedAngle(int i)
+        {
+            double x, y;
+            if (i < 24) { x = (i + 0.5) / 24; y = 0; }
+            else if (i < 30) { x = 1; y = (i - 24 + 0.5) / 6; }
+            else if (i < 54) { x = 1 - (i - 30 + 0.5) / 24; y = 1; }
+            else { x = 0; y = 1 - (i - 54 + 0.5) / 6; }
+            return Math.Atan2(x - 0.5, 0.5 - y) * 180 / Math.PI;
         }
 
         double Read(PluginManager pm, string prop)
         {
             if (string.IsNullOrWhiteSpace(prop)) return double.NaN;
             if (prop.Equals("Cluster.Impact", StringComparison.OrdinalIgnoreCase) || (prop.Equals("custom:hit", StringComparison.OrdinalIgnoreCase) && !UdpHitFresh)) return Impact ? 1 : 0;
-            if (prop.Equals("Cluster.ImpactG", StringComparison.OrdinalIgnoreCase)) return Impact ? _impactG : 0;
+            if (prop.StartsWith("Cluster.", StringComparison.OrdinalIgnoreCase))
+                return _cluster.TryGetValue(prop.Trim(), out var cv) && cv != null ? Convert.ToDouble(cv, CultureInfo.InvariantCulture) : double.NaN;
             if (prop.StartsWith("custom:", StringComparison.OrdinalIgnoreCase))
                 return _custom.TryGetValue(prop.Substring(7).Trim(), out var v) ? v : double.NaN;
             return Num(pm, prop.Trim());
@@ -838,6 +1044,7 @@ namespace LianLiRing
             }
             catch (Exception e) { Log("Config error: " + e.Message); }
             EnsureUdp();
+            _wf?.Start(_c.Wf2Port);
         }
 
         static Config DefaultConfig()
