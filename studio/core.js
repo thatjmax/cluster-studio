@@ -5,7 +5,8 @@ const DATA=[
  ['Sectors',[['CurrentSectorIndex','Current sector'],['Sector1LastLapTime','Sector 1 (last)'],['Sector2LastLapTime','Sector 2 (last)'],['Sector3LastLapTime','Sector 3 (last)'],['Sector1BestLapTime','Sector 1 (best)'],['Sector2BestLapTime','Sector 2 (best)'],['Sector3BestLapTime','Sector 3 (best)']]],
  ['Impacts',[['@Cluster.Impact','Hit detected (from g-force)'],['@Cluster.ImpactG','Hit strength (g)']]],
  ['Race',[['Position','Position'],['OpponentsCount','Cars in session'],['CurrentLap','Lap'],['TotalLaps','Total laps'],['RemainingLaps','Laps remaining'],['SessionTimeLeft','Session time left'],['IsInPitLane','In pit lane']]],
- ['Spotter',[['SpotterCarLeft','Car on the left'],['SpotterCarRight','Car on the right']]],
+ ['Spotter',[['SpotterCarLeft','Car on the left'],['SpotterCarRight','Car on the right'],['@PersistantTrackerPlugin.DriverBehind_00_Gap','Gap to car behind (s)'],['@PersistantTrackerPlugin.DriverAhead_00_Gap','Gap to car ahead (s)']]],
+ ['Car',[['@_CarPI','Performance index (Forza)'],['@_Cyl','Cylinders (Forza)'],['@_Drive','Drivetrain 0 FWD · 1 RWD · 2 AWD (Forza)']]],
  ['Fuel & car',[['FuelPercent','Fuel %'],['Fuel','Fuel (L)'],['MaxFuel','Tank size'],['EstimatedFuelRemaingLaps','Fuel laps left'],['CarDamagesMax','Damage (worst)'],['CarDamagesAvg','Damage (average)'],['WaterTemperature','Water temp'],['OilTemperature','Oil temp'],['OilPressure','Oil pressure'],['BrakeBias','Brake bias'],['TCLevel','TC level'],['ABSLevel','ABS level']]],
  ['Tyres',[['TyreTemperatureFrontLeft','Tyre temp FL'],['TyreTemperatureFrontRight','Tyre temp FR'],['TyreTemperatureRearLeft','Tyre temp RL'],['TyreTemperatureRearRight','Tyre temp RR'],['TyrePressureFrontLeft','Pressure FL'],['TyrePressureFrontRight','Pressure FR'],['TyrePressureRearLeft','Pressure RL'],['TyrePressureRearRight','Pressure RR'],['TyreWearFrontLeft','Wear FL'],['TyreWearFrontRight','Wear FR'],['TyreWearRearLeft','Wear RL'],['TyreWearRearRight','Wear RR']]],
  ['Assists & flags',[['TCActive','TC active'],['ABSActive','ABS active'],['PitLimiterOn','Pit limiter'],['Flag_Green','Green flag'],['Flag_Yellow','Yellow flag'],['Flag_Blue','Blue flag'],['Flag_White','White flag'],['Flag_Checkered','Chequered flag']]],
@@ -307,17 +308,20 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
   Z({Name:'Car Left',Type:'flag',Property:P+'SpotterCarLeft',Max:250,Colors:[[255,178,30]],Leds:[59,58,57,56,55,54]}),
   Z({Name:'Car Right',Type:'flag',Property:P+'SpotterCarRight',Max:250,Colors:[[255,178,30]],Leds:[24,25,26,27,28,29]}),
   Z({Name:'HIT',Type:'flag',Property:'custom:hit',Max:250,Colors:[[255,45,85]],Leds:Array.from({length:25},(_,i)=>54-i)})];
- const fhTheme=pages=>theme('#ff3fa4','Orbitron',{bg:'#12002a',panel:'#22004a',text:'#ffe8ff',fx:Object.assign({},FXDEF,{pop:true,neon:true,scan:true,lines:true,boot:true,bg:'grid'}),between:'driveby',
-  edges:[...spot('#ffb21e'),EL({name:'Rev glow',size:37,flash:true,start:82}),hitEdge()],pages});
+ const fhTheme=(pages,extra)=>theme('#ff3fa4','Orbitron',Object.assign({bg:'#12002a',panel:'#22004a',text:'#ffe8ff',fx:Object.assign({},FXDEF,{pop:true,neon:true,scan:true,lines:true,boot:true,bg:'grid'}),between:'driveby',
+  edges:[...spot('#ffb21e'),EL({name:'Rev glow',size:37,flash:true,start:82}),hitEdge()],pages},extra||{}));
  const fhTach=()=>Wg('tach',40,24,1840,56,{style:'gradient',colors:['#ff0096','#ff7800','#ffe600']});
- add('fh6','fh-yours','Your Horizon','Your own cruise layout, plus a race page in the same style. The cluster switches between them by itself: cruise in free roam, race in events.',
+ add('fh6','fh-yours','Your Horizon','Your own cruise layout, a race page in the same style, and an analog Classic page for cars built before 1990. The cluster switches between them by itself.',
   {ShiftFlash:'all',ShiftColor:[255,220,0],Zones:fhZones,Dash:fhTheme([
    auto(pg('Cruise',[fhTach(),Wg('speed',560,90,800,370,{unit:'mph',color:'#ffe600'}),Wg('gear',1230,60,260,360,{color:'#ff3fa4'}),Wg('clock',751,28,418,104,{h24:false,color:'#ff3fa4',card:true}),
     Wg('laps',76,28,320,130,{mode:'laps',label:'Lap'}),Wg('pedals',1720,90,160,320,{card:true}),Wg('lamp',1540,275,150,120,{label:'TC',prop:P+'TCActive',color:'#ffd60a',flash:true}),Wg('lamp',1540,132,150,120,{label:'ABS',prop:P+'ABSActive',color:'#ff6e00',flash:true}),
     Wg('value',76,182,478,128,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time'}),Wg('laps',370,25,320,130,{mode:'pos',label:'Position',color:'#ff2fb3'}),Wg('value',82,310,478,128,{label:'Best Lap',prop:P+'BestLapTime',fmt:'time'})]),'free roam'),
    auto(pg('Race',[fhTach(),Wg('laps',40,100,440,200,{mode:'pos',label:'Position',color:'#ff2fb3',card:true}),Wg('laps',40,320,440,140,{mode:'laps',label:'Lap',card:true}),
     Wg('speed',500,90,740,370,{unit:'mph',color:'#ffe600'}),Wg('gear',1250,80,240,380,{color:'#ff3fa4'}),
-    Wg('value',1510,90,370,120,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1510,225,370,110,{label:'Best Lap',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('value',1510,350,370,110,{label:'Last Lap',prop:P+'LastLapTime',fmt:'time',card:true})]),'race')])});
+    Wg('value',1510,90,370,120,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1510,225,370,110,{label:'Best Lap',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('value',1510,350,370,110,{label:'Last Lap',prop:P+'LastLapTime',fmt:'time',card:true})]),'race'),
+   pg('Classic',[Wg('dial',40,30,420,420,{face:'dark',color:'#ff3fa4',digital:true}),Wg('gear',500,60,300,380,{color:'#ffe600'}),Wg('value',820,90,560,150,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),
+    Wg('laps',820,260,270,190,{mode:'pos',label:'Position',color:'#ff2fb3',card:true}),Wg('clock',1110,260,270,190,{h24:false,color:'#ff3fa4',card:true}),Wg('dial',1460,30,420,420,dl({prop:P+'SpeedMph',label:'MPH',max:200,ticks:10,face:'dark',color:'#ffe600'}))])],
+   {carRules:[{when:'before',v:1990,page:2}],standby:{style:'synth'},anim:{intro:'ignite',outro:'poweroff'},prox:{on:true,color:'#ffb21e',rear:true,gap:0.6}})});
  add('fh6','fh-events','Horizon events','Three pages that follow what you are doing: a clean cruise view in free roam, position and laps in races, and a big-number speed page you can flip to from a Stream Deck.',
   {ShiftFlash:'all',ShiftColor:[255,220,0],Zones:[rpmZ({Colors:[[0,229,255],[255,63,164],[255,230,0]]}),Z({Name:'HIT',Type:'flag',Start:30,Length:24,Property:'custom:hit',Colors:[[255,45,85]],Flash:true})],
    Dash:theme('#00e5ff','Orbitron',{bg:'#060019',panel:'#140a35',text:'#f2f0ff',fx:Object.assign({},FXDEF,{neon:true,pop:true,bg:'gradient'}),between:'streaks',edges:[...spot('#ffb21e'),hitEdge()],pages:[
@@ -408,6 +412,15 @@ const gearTxt=v=>v==null?'N':v==='0'||v===0?'N':v==='-1'||v===-1?'R':String(v);
 const tyreCol=(mode,v)=>{if(v==null||isNaN(v))return'#ffffff14';if(mode=='temp')return v<70?'#0a84ff':v<100?'#30d158':v<110?'#ffb21e':'#ff3b30';if(mode=='wear')return hex(mix([[255,59,48],[255,178,30],[48,209,88]],clamp((v-40)/60)));return'#ffffff22'};
 
 /* ---------- dash renderer (studio canvas, thumbnails and the cluster screen) ---------- */
+// Which page the cluster shows: a matching car rule, then the page set for this kind of session, then the manual page
+const carInfo=t=>{const n=String(t._Car||''),m=n.match(/\b(19[0-9]{2}|20[0-9]{2})\b/);return{name:n,year:m?+m[1]:null,pi:+t._CarPI||0,cyl:+t._Cyl||0,drive:t._Drive==null?null:+t._Drive}};
+const CAR_RULES={before:['Built before',(c,v)=>c.year!=null&&c.year<+v],from:['Built in or after',(c,v)=>c.year!=null&&c.year>=+v],name:['Name contains',(c,v)=>!!v&&c.name.toLowerCase().includes(String(v).toLowerCase())],
+ cyl:['Cylinders at least',(c,v)=>c.cyl>=+v&&c.cyl>0],cylmax:['Cylinders at most',(c,v)=>c.cyl>0&&c.cyl<=+v],pi:['Performance index at least',(c,v)=>c.pi>=+v],drive:['Drivetrain is',(c,v)=>c.drive!=null&&c.drive==+v]};
+const RACE_TYPES=[['free roam','Free roam'],['race','Any race'],['circuit','Circuit (laps)'],['sprint','Sprint (A to B)'],['qualify','Qualifying'],['practice','Practice'],['time trial','Time trial'],['drift','Drift'],['derby','Derby']];
+function autoPage(p,t){const d=p.Dash,n=(d.pages||[]).length;if(!n)return-1;const ok=i=>i!=null&&i!==''&&+i>=0&&+i<n;
+ const c=carInfo(t);for(const r of d.carRules||[]){const R=CAR_RULES[r.when];if(R&&R[1](c,r.v)&&ok(r.page))return+r.page}
+ const mp=d.modePages||{};if(t._Sub&&ok(mp[t._Sub]))return+mp[t._Sub];if(t._Mode&&ok(mp[t._Mode]))return+mp[t._Mode];
+ const i=(d.pages||[]).findIndex(x=>x.auto&&(x.auto==t._Sub||x.auto==t._Mode));return i}
 function buildDash(host,prof,editable,page){
  const d=prof.Dash,pages=d.pages||[{widgets:d.widgets||[]}],P0=pages[((page||0)%pages.length+pages.length)%pages.length],fx=Object.assign({},FXDEF,d.fx||{}),shiftCol=hex(prof.ShiftColor||[0,80,255]);
  host.innerHTML='';host.style.color=d.text;host.style.fontFamily=FONTS[d.font]||FONTS['Saira Condensed'];host.style.setProperty('--wp',d.panel);host.style.setProperty('--acc',d.accent);
@@ -511,6 +524,10 @@ function buildDash(host,prof,editable,page){
  const oLines=fx.lines&&ov('lines'),oScan=fx.scan&&ov('scan'),oVig=fx.vig&&ov('vig');
  if(oLines)oLines.style.animationDuration=(0.15+(100-fo.lines.speed)/100*.6).toFixed(2)+'s';
  if(oScan)oScan.style.opacity=fo.scan.amt/50;if(oVig)oVig.style.background=`radial-gradient(ellipse at center,transparent ${Math.round(75-fo.vig.amt*.35)}%,#000000${Math.round(Math.min(255,fo.vig.amt*2.4)).toString(16).padStart(2,'0')} 100%)`;
+// proximity: chevrons that run along the screen edges while a car is beside you (left/right) or close behind (bottom)
+ const px=Object.assign({on:false,color:'#ffb21e',rear:true,gap:0.6},d.prox||{});let pxEl=null;
+ if(px.on){pxEl=ov('prx');pxEl.style.setProperty('--pc',px.color);pxEl.innerHTML=['l','r','b'].map(k=>`<div class="px px-${k}">${'<i></i>'.repeat(k=='b'?7:4)}</div>`).join('')}
+ const pxL=pxEl&&pxEl.querySelector('.px-l'),pxR=pxEl&&pxEl.querySelector('.px-r'),pxB=pxEl&&pxEl.querySelector('.px-b');
  let hitT=-1e9,lastDmg=null;const bt0=performance.now();
  return(t,fl)=>{const now=performance.now(),F=t._FxOff?{}:fx;
   if(F.boot&&now-bt0<fo.boot.ms){const k=Math.sin(Math.min(1,(now-bt0)/fo.boot.ms)*Math.PI);t=Object.assign({},t,{_RpmPct:60+40*k,_Shift:false})}
@@ -531,5 +548,7 @@ function buildDash(host,prof,editable,page){
       sg.s.style.background=lit&&col?(L.color=='gradient'&&!(t._Shift&&L.src=='rpm')?hex(mix(L.colors.map(rgb),q)):col):'#ffffff10'}}}}
   if(oLines)oLines.style.opacity=on?clamp((Number(t[P+'SpeedKmh'])-fo.lines.start)/220)*fo.lines.amt/100:0;
   if(oScan)oScan.style.display=on?'':'none';if(oVig)oVig.style.display=on?'':'none';
+  if(pxEl){const L=Number(t[P+'SpotterCarLeft'])>0,Rr=Number(t[P+'SpotterCarRight'])>0,g=Number(t['PersistantTrackerPlugin.DriverBehind_00_Gap']),B=px.rear&&g>0&&g<px.gap;
+   pxL.classList.toggle('on',L);pxR.classList.toggle('on',Rr);pxB.classList.toggle('on',B);if(B)pxB.style.opacity=(0.35+0.65*(1-g/px.gap)).toFixed(2)}
  };
 }

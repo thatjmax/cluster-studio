@@ -107,6 +107,8 @@ namespace LianLiRing
         {
             var dir = Path.GetDirectoryName(typeof(LianLiRingPlugin).Assembly.Location);
             _cfgPath = Path.Combine(dir, "LianLiRing.json");
+            _limPath = Path.Combine(dir, "LianLiRing", "limiters.json");
+            LoadLimiters();
             _logPath = Path.Combine(dir, "LianLiRing.log");
             LoadConfig(true);
             // SimHub is a 32-bit process on most installs: load the libusb build that matches it.
@@ -120,7 +122,7 @@ namespace LianLiRing
             _worker.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
-            Log("Plugin started (v6.21)");
+            Log("Plugin started (v6.22)");
             DashWanted = true;
             new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
         }
@@ -193,7 +195,9 @@ namespace LianLiRing
             string openGame = open ? (data.GameName ?? "") : "";
             string selected = Str(pm, "DataCorePlugin.CurrentGame") ?? data.GameName ?? "";   // the game picked in SimHub
             string phase = Phase(pm, open, running);
+            string raceMode = RaceMode(pm, running);
             if (running && _c != null) ImpactUpdate(pm, _c);
+            SaveLimitersSoon();
             if (open && openGame != _lastOpenGame) { _lastOpenGame = openGame; DashWanted = true; if (_server != null) _server.UserClosedDash = false; }   // a game started: make sure the cluster is up
             if (!open) _lastOpenGame = "";
             var pv = Preview;
@@ -223,6 +227,16 @@ namespace LianLiRing
             {
                 string mode = (c.IdleMode ?? "glow").ToLowerInvariant();
                 if (RingAsleep || mode == "off") Fill(frame, new[] { 0, 0, 0 }, c);
+                else if (mode == "ambient" && AmbientFrame != null && Environment.TickCount - AmbientTick < 1500)
+                {
+                    // the cluster's standby screen sends the colours along its edges: the ring shows exactly that
+                    var af = AmbientFrame;
+                    for (int i = 0; i < Leds && i < af.Length; i++)
+                    {
+                        int phys = (((c.RingReverse ? -i : i) + c.RingOffset) % Leds + Leds) % Leds;
+                        frame[phys] = Scale(af[i], c);
+                    }
+                }
                 else if (mode == "ambient")
                 {
                     // slow lava-lamp drift in the colours of the selected game's dash, like the standby screen
@@ -296,7 +310,18 @@ namespace LianLiRing
                 ["_Page"] = pv != null ? pv.Page : Page, ["_FxOff"] = FxOff, ["_RingOff"] = RingOff,
                 ["_IdleSec"] = idle ? (int)((Environment.TickCount - _idleSince) / 1000) : 0, ["_RingAsleep"] = RingAsleep,
                 ["_Phase"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000 ? ForcePhase : phase,
-                ["_Hold"] = _hold, ["_Mode"] = RaceMode(pm, running), ["_Intro"] = IntroSeq, ["_Forced"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000,
+                ["_Hold"] = _hold, ["_Mode"] = raceMode, ["_Sub"] = RaceSub(pm, raceMode),
+                ["_CarPI"] = open ? Plain(pm, "DataCorePlugin.GameRawData.CarPerformanceIndex") : null,
+                ["_CarClass"] = open ? Plain(pm, "DataCorePlugin.GameRawData.CarClass") : null,
+                ["_Drive"] = open ? Plain(pm, "DataCorePlugin.GameRawData.DrivetrainType") : null,
+                ["_Cyl"] = open ? Plain(pm, "DataCorePlugin.GameRawData.NumCylinders") : null,
+                ["_CarGroup"] = open ? Plain(pm, "DataCorePlugin.GameRawData.CarGroup") : null,
+                ["_CarOrdinal"] = open ? Plain(pm, "DataCorePlugin.GameRawData.CarOrdinal") : null,
+                ["_Diag"] = open ? new Dictionary<string, object> {
+                    ["IsRaceOn"] = Plain(pm, "DataCorePlugin.GameRawData.IsRaceOn"), ["RawRpm"] = Plain(pm, "DataCorePlugin.GameRawData.CurrentEngineRpm"),
+                    ["Running"] = running, ["Session"] = Str(pm, "DataCorePlugin.GameData.SessionTypeName"), ["Position"] = Plain(pm, "DataCorePlugin.GameData.Position"),
+                    ["TotalLaps"] = Plain(pm, "DataCorePlugin.GameData.TotalLaps"), ["Lap"] = Plain(pm, "DataCorePlugin.GameData.CurrentLap"),
+                    ["Smash"] = Plain(pm, "DataCorePlugin.GameRawData.SmashableVelDiff") } : null, ["_Intro"] = IntroSeq, ["_Forced"] = ForcePhase != null && pv != null && Environment.TickCount - ForceTick < 20000,
                 ["_Best"] = open ? Plain(pm, "DataCorePlugin.GameData.BestLapTime") : null,
                 ["_Pos"] = open ? Plain(pm, "DataCorePlugin.GameData.Position") : null, ["_Open"] = open, ["_OpenGame"] = openGame, ["_Selected"] = selected,
                 ["_SelProfile"] = ProfileIndex(c, open ? openGame : selected),
@@ -309,7 +334,7 @@ namespace LianLiRing
             {
                 foreach (var key in Watch.Keys)
                 {
-                    if (key.StartsWith("custom:", StringComparison.OrdinalIgnoreCase) || key.StartsWith("Cluster.", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (key.StartsWith("_") || key.StartsWith("custom:", StringComparison.OrdinalIgnoreCase) || key.StartsWith("Cluster.", StringComparison.OrdinalIgnoreCase)) continue;
                     snap[key] = Plain(pm, key);
                 }
                 foreach (var kv in _custom) snap["custom:" + kv.Key] = kv.Value;
@@ -327,6 +352,7 @@ namespace LianLiRing
         bool _drove;
         internal volatile bool DashWanted;
         internal volatile int IntroSeq;
+        internal volatile int[][] AmbientFrame; internal int AmbientTick;
         internal volatile string ForcePhase;
         internal int ForceTick;
         string _hold = "";   // why we're on the hold screen: paused, menu, replay, loading, grid
@@ -334,16 +360,28 @@ namespace LianLiRing
 
         // drive as soon as the car is loaded and sending data; pauses and replays stay on the dash.
         // menu = game open but no car yet (title screen, loading a race, event menus)
+        // The car is "present" while the game is sending car data, even if it says the race isn't on:
+        // Forza reports IsRaceOn = 0 during pause, rewind and the 3-2-1 countdown, but keeps streaming the car (engine RPM etc.).
+        double _rawStamp = double.NaN; int _rawStampTick = -100000, _carGone = -100000;
+        bool CarPresent(PluginManager pm, bool running)
+        {
+            if (running) return true;
+            int now = Environment.TickCount;
+            double ts = Num(pm, "DataCorePlugin.GameRawData.TimestampMS");
+            if (!double.IsNaN(ts) && ts != _rawStamp) { _rawStamp = ts; _rawStampTick = now; }
+            bool fresh = now - _rawStampTick < 1500;
+            double rpm = Num(pm, "DataCorePlugin.GameRawData.CurrentEngineRpm");
+            return fresh && rpm > 0;
+        }
+
+        // idle: game closed | menu: game open, no car (title screen, loading an event) | drive: car loaded
         string Phase(PluginManager pm, bool open, bool running)
         {
             int now = Environment.TickCount;
             if (!open) { _drove = false; _phaseTrack = ""; _hold = ""; return _phase = "idle"; }
-            bool menu = Truthy(pm, "DataCorePlugin.GameInMenu");
-            string track = running ? Str(pm, "DataCorePlugin.GameData.TrackName") ?? "" : _phaseTrack;
-            if (track != _phaseTrack) { _phaseTrack = track; }
-            string next;
-            if (!running || menu) next = _phase == "drive" && now - _driveLast < 2500 ? "drive" : "menu";   // ride out short blips
-            else next = "drive";
+            bool car = CarPresent(pm, running) && !Truthy(pm, "DataCorePlugin.GameInMenu");
+            if (car) _carGone = now;
+            string next = car || (_phase == "drive" && now - _carGone < 4000) ? "drive" : "menu";   // ride out short gaps
             _hold = next == "menu" ? (_drove ? "between" : "loading") : "";
             if (next == "drive") { if (_phase != "drive") _driveStart = now; _driveLast = now; _drove = true; }
             return _phase = next;
@@ -352,15 +390,31 @@ namespace LianLiRing
         // race | free roam | qualify | practice | time trial | hot lap ... from the game's session type, or for games that don't say (Forza), from whether you have a race position
         string RaceMode(PluginManager pm, bool running)
         {
-            if (!running) return "";
+            if (!running) { _raceKey = ""; return ""; }
             string st = (Str(pm, "DataCorePlugin.GameData.SessionTypeName") ?? "").Trim().ToLowerInvariant();
             if (st.Contains("qual")) return "qualify";
             if (st.Contains("practice") || st.Contains("warm")) return "practice";
             if (st.Contains("hot") || st.Contains("time trial") || st.Contains("timetrial") || st.Contains("time attack")) return "time trial";
             if (st.Contains("drift")) return "drift";
-            if (st.Contains("race")) return "race";
+            if (st.Contains("derby") || st.Contains("demolition")) return "derby";
             double pos = Num(pm, "DataCorePlugin.GameData.Position");
-            return pos > 0 ? "race" : "free roam";
+            if (st.Contains("race") || pos > 0) return "race";
+            return "free roam";
+        }
+
+        // circuit (laps) or sprint (A to B). Games that report total laps say so; Forza doesn't, so a race counts as a
+        // sprint until you complete a lap.
+        string _raceKey = ""; bool _lapped;
+        string RaceSub(PluginManager pm, string mode)
+        {
+            if (mode != "race") { _lapped = false; return ""; }
+            string key = (Str(pm, "DataCorePlugin.GameData.TrackName") ?? "") + "|" + (Str(pm, "DataCorePlugin.GameData.SessionTypeName") ?? "");
+            if (key != _raceKey) { _raceKey = key; _lapped = false; }
+            double total = Num(pm, "DataCorePlugin.GameData.TotalLaps"), lap = Num(pm, "DataCorePlugin.GameData.CompletedLaps");
+            if (double.IsNaN(lap)) lap = Num(pm, "DataCorePlugin.GameRawData.LapNumber");
+            if (lap >= 1) _lapped = true;
+            if (total > 1 || _lapped) return "circuit";
+            return "sprint";
         }
 
         static int Clamp255(double v) => (int)Math.Max(0, Math.Min(255, v));
@@ -491,6 +545,25 @@ namespace LianLiRing
         // Some games (Forza) report a max RPM above where the limiter actually cuts in, so the bar never filled.
         // We learn each car's limiter from the highest RPM it reaches at full throttle.
         readonly Dictionary<string, double> _limiter = new Dictionary<string, double>();
+        // learned limiters are kept on disk, so each car only needs to hit its limiter once, ever
+        string _limPath; volatile bool _limDirty; int _limSaved;
+        void LoadLimiters()
+        {
+            try
+            {
+                if (!File.Exists(_limPath)) return;
+                foreach (var kv in new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(_limPath)))
+                    if (TryD(kv.Value, out var d) && d > 0) _limiter[kv.Key] = d;
+            }
+            catch (Exception e) { Log("Limiter memory not loaded: " + e.Message); }
+        }
+        void SaveLimitersSoon()
+        {
+            if (!_limDirty || Environment.TickCount - _limSaved < 20000) return;
+            _limDirty = false; _limSaved = Environment.TickCount;
+            Dictionary<string, double> copy; lock (_limiter) copy = new Dictionary<string, double>(_limiter);
+            ThreadPool.QueueUserWorkItem(_ => { try { Directory.CreateDirectory(Path.GetDirectoryName(_limPath)); File.WriteAllText(_limPath, new JavaScriptSerializer().Serialize(copy)); } catch { } });
+        }
         string _carKey = "", _winCar = "";
         readonly Queue<KeyValuePair<int, double>> _win = new Queue<KeyValuePair<int, double>>();
 
@@ -519,7 +592,7 @@ namespace LianLiRing
                 if (!double.IsNaN(thr) && thr > 85 && rpm >= max * 0.8 && _win.Count >= 8 && now - _win.Peek().Key >= 250)
                 {
                     double lo = _win.Min(k => k.Value), hi = _win.Max(k => k.Value);
-                    if (hi - lo <= max * 0.03 && Math.Abs(rpm - _win.Peek().Value) <= max * 0.01 && hi > lim && hi <= max * 1.02) { lim = hi; _limiter[car] = lim; }
+                    if (hi - lo <= max * 0.03 && Math.Abs(rpm - _win.Peek().Value) <= max * 0.01 && hi > lim && hi <= max * 1.02) { lim = hi; lock (_limiter) _limiter[car] = lim; _limDirty = true; }
                 }
                 double top = lim > 0 ? Math.Min(lim, max) : max;
                 own = rpm / top * 100;
@@ -586,7 +659,7 @@ namespace LianLiRing
         static byte[][] Blank() { var f = new byte[Leds][]; for (int i = 0; i < Leds; i++) f[i] = new byte[3]; return f; }
 
         // ---- impacts: games like Forza don't report hits, so we spot them as a sudden spike in g-force ----
-        double _gSmooth, _hAvg; int _samples, _impactUntil, _hitUdpTick = -1000000; double _impactG;
+        double _gSmooth, _hAvg, _lastSmash; int _samples, _impactUntil, _hitUdpTick = -1000000; double _impactG;
         bool Impact => Environment.TickCount - _impactUntil < 0;
         bool UdpHitFresh => Environment.TickCount - _hitUdpTick < 15000;   // a mod sending "hit" over UDP takes priority
 
@@ -594,6 +667,9 @@ namespace LianLiRing
         {
             double sx = Num(pm, "DataCorePlugin.GameData.AccelerationSurge"), sy = Num(pm, "DataCorePlugin.GameData.AccelerationSway");
             double h = !double.IsNaN(sx) && !double.IsNaN(sy) ? Math.Sqrt(sx * sx + sy * sy) : Num(pm, "DataCorePlugin.GameData.GlobalAccelerationG");
+            double smash = Num(pm, "DataCorePlugin.GameRawData.SmashableVelDiff");   // Forza Horizon 6: speed lost hitting a smashable
+            if (!double.IsNaN(smash) && smash > 0.8 && smash != _lastSmash) { _impactUntil = Environment.TickCount + 450; _impactG = Math.Round(smash / 9.81, 1); }
+            _lastSmash = double.IsNaN(smash) ? 0 : smash;
             if (double.IsNaN(h)) return;
             // some games report m/s² rather than g: tell them apart by the long-run average (normal driving sits well under 2.5 g)
             _hAvg = _samples == 0 ? h : _hAvg * 0.998 + h * 0.002;

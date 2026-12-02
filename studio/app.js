@@ -1,5 +1,5 @@
 /* ---------- icons ---------- */
-const IC={swap:'<path d="M4 9h14l-4-4M20 15H6l4 4"/>',minus:'<path d="M5 12h14"/>',screen:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h4M15 10v4"/>',ring:'<rect x="2.5" y="5" width="19" height="14" rx="3.5" stroke-dasharray="2.6 2.2"/><rect x="6.5" y="9" width="11" height="6" rx="1"/>',device:'<path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+const IC={upload:'<path d="M12 16V4M7 9l5-5 5 5M4 18v2h16v-2"/>',download:'<path d="M12 4v12M7 11l5 5 5-5M4 18v2h16v-2"/>',game:'<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="13.5" r="1"/>',search2:'',swap:'<path d="M4 9h14l-4-4M20 15H6l4 4"/>',minus:'<path d="M5 12h14"/>',screen:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h4M15 10v4"/>',ring:'<rect x="2.5" y="5" width="19" height="14" rx="3.5" stroke-dasharray="2.6 2.2"/><rect x="6.5" y="9" width="11" height="6" rx="1"/>',device:'<path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M9 7V4h6v3M6 7l1 13h10l1-13"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
  front:'<rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4"/>',back:'<rect x="4" y="4" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M15 9h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-4"/>',
  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',redo:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>',play:'<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',pause:'<path d="M8 5v14M16 5v14" stroke-width="3.2"/>',
@@ -73,9 +73,9 @@ const pick=(b,v)=>`<button class="pick" data-pick="${b}"><span>${esc(friendly(v)
 /* ---------- rendering ---------- */
 function render(){renderProf();renderRail();rebuildDash();renderSide();renderInsp();markZone();fit()}
 function renderProf(){const p=P_();$('#profBtn').innerHTML=`<i class="dot" style="background:${esc(p.Dash.accent)}"></i>${esc(p.Game.split('|')[0])}<small>${cur+1}/${cfg.Profiles.length}</small>${icon('chev')}`}
-function renderRail(){document.querySelectorAll('[data-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.mode==mode);b.innerHTML=icon(b.dataset.mode)+{screen:'Screen',ring:'Ring',effects:'Effects',device:'Devices'}[b.dataset.mode]});
+function renderRail(){document.querySelectorAll('[data-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.mode==mode);b.innerHTML=icon(b.dataset.mode)+{game:'Game',screen:'Screen',ring:'Ring',effects:'Effects',device:'Devices'}[b.dataset.mode]});
  const s=$('#screen');s.classList.toggle('edit',mode=='screen');s.classList.toggle('ringmode',mode=='ring');s.classList.toggle('devmode',mode=='device');
- $('#hint').textContent=mode=='screen'?'Drag to move · corner to resize · drop gauges from the left':mode=='effects'?'Pick an effect, tune it on the right, press Preview to see it':mode=='ring'?ringHint():LIVE?'Live link to your hardware: test effects, patterns and values':'Devices connect when Cluster Studio runs on the rig'}
+ $('#hint').textContent=mode=='game'?'Everything for this game: logo, standby screen, animations, race types and Stream Deck':mode=='screen'?'Drag to move · corner to resize · drop gauges from the left':mode=='effects'?'Pick an effect, tune it on the right, press Preview to see it':mode=='ring'?ringHint():LIVE?'Live link to your hardware: test effects, patterns and values':'Devices connect when Cluster Studio runs on the rig'}
 function rebuildDash(){dashUp=buildDash($('#screen'),P_(),mode=='screen',curPage);renderPages();if(hovW)$(`.w[data-id="${CSS.escape(hovW)}"]`)?.classList.add('hov');placeTool()}
 
 const FXL=[['pop','Gear pop','Gear number bounces on each shift'],['neon','Neon glow','Glowing text and bars'],['lines','Speed lines','Streaks that build with speed'],['scan','Scanlines','Retro CRT lines'],['vig','Vignette','Darkened corners'],['boot','Start-up sweep','Revs sweep up when the cluster loads']];
@@ -87,6 +87,9 @@ const sideMini=sd=>`<svg class="smini" viewBox="0 0 30 12" aria-hidden="true"><r
 function syncAuto(){cfg.Profiles.forEach(p=>{if(p.Dash){ensureEdges(p.Dash);p.Zones=(p.Zones||[]).filter(z=>!z.Auto).concat(edgeZones(p))}})}
 const rng=(b,v,mn,mx,st,suf)=>`<div class="rng"><input type="range" min="${mn}" max="${mx}" step="${st}" data-b="${b}" data-t="num" value="${v}" aria-label="${esc(b)}"><b data-suf="${esc(suf)}">${v}${esc(suf)}</b></div>`;
 function renderSide(){const p=P_(),S=$('#side');
+ if(mode=='game'){const q=(S.dataset.q||'');S.innerHTML=`<div class="sec"><h3>Games <span>${cfg.Profiles.length}</span></h3><div class="q" style="margin-bottom:8px"><div>${icon('search')}<input id="gameQ" placeholder="Find a game…" value="${esc(q)}" aria-label="Find a game"></div></div>
+  <div class="glist">${cfg.Profiles.map((g,i)=>!q||g.Game.toLowerCase().includes(q)||profName(g).toLowerCase().includes(q)?`<button data-tab="${i}" aria-current="${i==cur}">${g.Dash.logo?`<img src="${esc(g.Dash.logo)}" alt="">`:`<i style="background:${esc(g.Dash.accent)}"></i>`}<span><b>${esc(profName(g))}</b><small>${g.Dash.pages.length} page${g.Dash.pages.length>1?'s':''}${g.Dash.carRules&&g.Dash.carRules.length?' · car rules':''}</small></span></button>`:'').join('')}</div>
+  <button class="btn" id="newp" style="width:100%;margin-top:8px">${icon('plus')}New profile</button></div>`;return}
  if(mode=='effects'){const D=p.Dash,fx=D.fx;ensureEdges(D);S.innerHTML=`<div class="sec"><h3>Edge lights <span>${D.edges.length}</span></h3>
   <ul class="fxl">${D.edges.map((L,i)=>`<li><button class="fxc" data-fxsel="e:${i}" aria-current="${selFx=='e:'+i}"><span><b>${esc(L.name)}</b><small>${sideMini(L.sides)} ${L.src=='rpm'?'RPM':esc(friendly(L.prop))}${L.ring?' · ring':''}</small></span></button><button class="tog mini" data-b="th.edges.${i}.on" data-v="${!L.on}" data-t="bool" aria-pressed="${!!L.on}" aria-label="${esc(L.name)} on/off"><i></i></button></li>`).join('')||'<li class="p">No edge lights yet.</li>'}</ul>
   <button class="btn" style="width:100%;margin-top:8px" id="addEdge">${icon('plus')}Add edge light</button></div>
@@ -137,7 +140,55 @@ function fxInsp(){if(selFx.startsWith('e:'))return edgeInsp();const p=P_(),fx=p.
  else if(k=='boot')h+=`<div class="sec"><h3>Duration</h3>${rng('fo.boot.ms',o.ms,500,3000,100,' ms')}</div>`;
  return`<div class="title"><div class="tag">${icon('effects')}</div><h2>${n[1]}</h2><div class="grow"></div>${tog('fx.'+k,fx[k],'').replace('class="tog"','class="tog mini" aria-label="On/off"')}</div>
   <div class="sec"><button class="pri" style="width:100%" id="prevFx">${icon('play')}Preview ${n[1].toLowerCase()}</button>${fx[k]?'':'<p class="p" style="margin-top:8px">This effect is off. Previewing switches it on.</p>'}</div>${h}`}
+/* ---------- Game hub: everything about one game in one place ---------- */
+const STB=[['lava','Lava'],['aurora','Aurora'],['synth','Synthwave'],['logo','Logo glow'],['minimal','Minimal']];
+const INTRO=[['ignite','Ignite'],['sweep','Sweep'],['scan','Scan'],['glitch','Glitch'],['none','None']],OUTRO=[['fade','Fade'],['poweroff','Power off'],['sweep','Drop'],['none','None']];
+function hubPrep(d){d.standby=Object.assign({style:'lava',clock:true,h24:false,date:true,name:true,speed:1},d.standby||{});d.anim=Object.assign({intro:'ignite',outro:'fade'},d.anim||{});
+ d.modePages=d.modePages||{};d.carRules=d.carRules||[];d.prox=Object.assign({on:false,color:'#ffb21e',rear:true,gap:0.6},d.prox||{});
+ // older "Show in" page settings become race-type rows
+ (d.pages||[]).forEach((pg,i)=>{if(pg.auto&&d.modePages[pg.auto]==null)d.modePages[pg.auto]=i})}
+const pageSel=(b,v,none='Default')=>`<select data-b="${b}" data-t="num" data-re="1"><option value="-1">${none}</option>${P_().Dash.pages.map((g,i)=>`<option value="${i}" ${+v===i?'selected':''}>${esc(g.name)}</option>`).join('')}</select>`;
+const SD_ACTIONS=()=>[['page-next','Next page'],['page-prev','Previous page'],...P_().Dash.pages.map((g,i)=>[`page?value=${i}`,g.name]),['brightness-up','Brighter'],['brightness-down','Dimmer'],['ring-toggle','Ring on/off'],['effects-toggle','Effects on/off'],['startup','Replay startup'],['show-idle','Show standby']];
+function gameHub(){const p=P_(),d=p.Dash;hubPrep(d);const o=d.standby,a=d.anim;
+ return`<div class="title"><div class="tag">${icon('game')}</div><h2>${esc(profName(p))}</h2></div>
+ <div class="sec"><h3>Game</h3>${F('Name',tx('p.Game',p.Game))}<p class="p" style="margin-top:6px">SimHub's name for the game; separate extra names with |.</p>
+  <div style="margin-top:10px">${cp('th.accent',d.accent,0,'Accent colour')}</div>
+  <div style="display:flex;gap:10px;align-items:center;margin:12px 0 8px">${d.logo?`<img src="${esc(d.logo)}" alt="" style="height:56px;max-width:170px;object-fit:contain;background:#00000066;border-radius:8px;padding:4px">`:`<div class="p">No logo yet</div>`}</div>
+  <div class="g2"><button class="btn" id="logoFind" ${LIVE?'':'disabled'}>${icon('search')}Find logo</button><button class="btn" id="logoPick">${icon('upload')}Choose image</button></div>${d.logo?'<button class="btn" id="logoX" style="width:100%;margin-top:6px">Remove logo</button>':''}
+  <p class="p" style="margin-top:6px">Find logo looks the game up on Steam from this PC. It's for your own screen; nothing is bundled with the app.</p></div>
+ <div class="sec"><h3>Standby screen</h3>${F('Style',seg('th.standby.style',o.style,STB),1)}${F('Speed',`<input type="range" min="0.3" max="2.5" step="0.1" data-b="th.standby.speed" data-t="num" value="${o.speed}">`)}
+  ${tog('th.standby.clock',o.clock,'Clock')}${o.clock?tog('th.standby.h24',o.h24,'24-hour')+tog('th.standby.date',o.date,'Date'):''}${tog('th.standby.name',o.name,'Game name or logo')}
+  <p class="p" style="margin-top:6px">With <b>No game → Match screen</b> (Devices), the LED ring copies the colours along the screen's edges, and stays dark where the screen is dark.</p>
+  <div class="fx" style="margin-top:8px"><button data-act="show-idle">Preview standby</button></div></div>
+ <div class="sec"><h3>Animations</h3>${F('Startup',seg('th.anim.intro',a.intro,INTRO),1)}${F('Shutdown',seg('th.anim.outro',a.outro,OUTRO),1)}${F('Loading a race',seg('th.between',d.between||'hold',[['hold','Race info'],['driveby','Drive-by'],['streaks','Light speed'],['dash','Keep dash']]),1)}
+  <div class="fx" style="margin-top:8px"><button data-act="startup">Preview startup</button><button data-act="show-hold">Preview loading</button></div></div>
+ <div class="sec"><h3>Race types <span>${RACE_TYPES.length}</span></h3><p class="p" style="margin-bottom:8px">Pick the page for each kind of session. The game decides what it reports: Forza only tells free roam from races, and circuit from sprint once you finish a lap.</p>
+  ${RACE_TYPES.map(([k,l])=>F(l,pageSel('th.modePages.'+k,d.modePages[k]??-1))).join('')}</div>
+ <div class="sec"><h3>Car rules <span>${d.carRules.length}</span></h3><p class="p" style="margin-bottom:8px">Switch page by the car you're driving. Forza names include the year, so "Built before 1990" can bring up an analog page for classics.</p>
+  ${d.carRules.map((r,i)=>`<div class="rule"><select data-b="th.carRules.${i}.when" data-re="1">${Object.entries(CAR_RULES).map(([k,[l]])=>`<option value="${k}" ${k==r.when?'selected':''}>${l}</option>`).join('')}</select>
+   ${r.when=='drive'?`<select data-b="th.carRules.${i}.v" data-t="num" data-re="1">${['FWD','RWD','AWD'].map((l,j)=>`<option value="${j}" ${+r.v===j?'selected':''}>${l}</option>`).join('')}</select>`:tx(`th.carRules.${i}.v`,r.v??'')}${pageSel(`th.carRules.${i}.page`,r.page,'Page…')}<button class="icon" data-delrule="${i}" aria-label="Remove rule">${icon('trash')}</button></div>`).join('')}
+  <button class="btn" id="addRule" style="width:100%">${icon('plus')}Add car rule</button>${LIVE&&live&&live._Car?`<p class="p" style="margin-top:6px">Now driving: <b>${esc(live._Car)}</b>${live._CarPI?` · PI ${esc(live._CarPI)}`:''}${live._Cyl?` · ${esc(live._Cyl)} cyl`:''}</p>`:''}</div>
+ <div class="sec"><h3>Proximity arrows</h3>${tog('th.prox.on',d.prox.on,'Arrows on the screen edges')}${d.prox.on?`${cp('th.prox.color',d.prox.color,0,'Arrow colour')}${tog('th.prox.rear',d.prox.rear,'Rear arrows (car close behind)')}`:''}
+  <p class="p" style="margin-top:6px">Left/right need a game that reports cars alongside (ACC, iRacing, AC, rFactor 2, LMU, AMS2). Forza doesn't send other cars' positions, so these stay off there.</p></div>
+ <div class="sec"><h3>Stream Deck</h3><p class="p" style="margin-bottom:8px">Use a "Website" (or API Ninja) button with "GET in background". Download gets you an icon for each action plus the address to paste.</p>
+  <div class="sdl">${SD_ACTIONS().slice(0,8).map(([k,l])=>`<div><span>${esc(l)}</span><code>${esc(sdUrl(k))}</code></div>`).join('')}</div>
+  <button class="btn" id="sdZip" style="width:100%;margin-top:8px">${icon('download')}Download icons &amp; addresses</button></div>`}
+// Stream Deck pack: a 144×144 icon per action in this game's colours, plus a list of the addresses to paste
+function crc32(b){let c,t=crc32.t;if(!t){t=crc32.t=[];for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}c=~0;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return~c>>>0}
+function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;const u16=v=>[v&255,v>>8&255],u32=v=>[v&255,v>>8&255,v>>16&255,v>>>24&255];
+ for(const[name,data]of files){const nb=enc.encode(name),crc=crc32(data),h=[0x50,0x4b,3,4,20,0,0,0,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),0,0];
+  parts.push(new Uint8Array(h),nb,data);cd.push([0x50,0x4b,1,2,20,0,20,0,0,0,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(off)],nb);off+=h.length+nb.length+data.length}
+ let cdl=0;const cdp=cd.map(x=>{const a=x instanceof Uint8Array?x:new Uint8Array(x);cdl+=a.length;return a});
+ return new Blob([...parts,...cdp,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdl),...u32(off),0,0])],{type:'application/zip'})}
+async function sdZip(){const p=P_(),d=p.Dash,files=[],enc=new TextEncoder(),lines=[`Stream Deck buttons for ${profName(p)}`,'Use a "Website" action with "GET request in background" ticked (or API Ninja). Paste the address, set the icon.',''];
+ for(const[k,l]of SD_ACTIONS()){const c=document.createElement('canvas');c.width=c.height=144;const x=c.getContext('2d');x.fillStyle=d.bg;x.fillRect(0,0,144,144);
+  const g=x.createRadialGradient(72,150,10,72,150,150);g.addColorStop(0,d.accent+'aa');g.addColorStop(1,'transparent');x.fillStyle=g;x.fillRect(0,0,144,144);x.strokeStyle=d.accent;x.lineWidth=6;x.strokeRect(6,6,132,132);
+  x.fillStyle=d.text;x.textAlign='center';const glyph=k.startsWith('page?')?String(+k.split('=')[1]+1):{'page-next':'▶','page-prev':'◀','brightness-up':'☀+','brightness-down':'☀−','ring-toggle':'◯','effects-toggle':'✦',startup:'⏻','show-idle':'☾'}[k]||'•';
+  x.font=`700 52px ${FONTS[d.font]||'sans-serif'}`;x.fillText(glyph,72,74);x.font=`600 19px ${FONTS[d.font]||'sans-serif'}`;const words=l.length>14?l.slice(0,13)+'…':l;x.fillText(words,72,118);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));files.push([`icons/${l.replace(/[^A-Za-z0-9 ]+/g,'').trim().replace(/ +/g,'-').toLowerCase()||k}.png`,new Uint8Array(await blob.arrayBuffer())]);lines.push(`${l}: ${sdUrl(k)}`)}
+ files.push(['Stream Deck addresses.txt',enc.encode(lines.join('\r\n'))]);const a=document.createElement('a');a.href=URL.createObjectURL(zipStore(files));a.download=`stream-deck-${profName(p).replace(/[^A-Za-z0-9]+/g,'-').toLowerCase()}.zip`;a.click();toast('Stream Deck pack downloaded')}
 function renderInsp(){const I=$('#insp'),p=P_();
+ if(mode=='game'){I.innerHTML=gameHub();return}
  if(mode=='effects'){I.innerHTML=fxInsp();return}
  if(mode=='screen'){const w=W_();
   if(!w){const d=p.Dash,fx=d.fx,pgs=d.pages;
@@ -145,15 +196,12 @@ function renderInsp(){const I=$('#insp'),p=P_();
    <div class="sec"><h3>Layouts</h3><button class="btn" style="width:100%" id="tplBtn">${icon('layout')}Browse layouts for ${esc(p.Game.split('|')[0])}</button></div>
    <div class="sec"><h3>Page <span>${curPage+1} of ${pgs.length}</span></h3>${F('Name',tx('pg.name',PG_().name))}
     <div class="g2"><button class="btn" id="dupPg">${icon('copy')}Duplicate</button><button class="btn" id="delPg" ${pgs.length<2?'disabled':''}>${icon('trash')}Delete</button></div>
-    ${F('Show in',`<select data-b="pg.auto" data-re="1">${[['','Manual only'],['race','Races'],['free roam','Free roam'],['qualify','Qualifying'],['practice','Practice'],['time trial','Time trials'],['drift','Drift']].map(([k,l])=>`<option value="${k}" ${k==(PG_().auto||'')?'selected':''}>${l}</option>`).join('')}</select>`)}
-    <p class="p" style="margin-top:8px">The cluster switches to this page by itself in that kind of session, if the game reports it (Forza only tells races from free roam). Stream Deck and button box page changes still work.</p></div>
+    <p class="p" style="margin-top:8px">Choose which page shows in races, free roam and so on, or for certain cars, under <button class="lnk" data-mode="game">Game</button>.</p></div>
    <div class="sec"><h3>Colours</h3><div class="g2">${cp('th.bg',d.bg,0,'Background')}${cp('th.panel',d.panel,0,'Cards')}${cp('th.text',d.text,0,'Text')}${cp('th.accent',d.accent,0,'Accent')}</div>
     <div style="margin-top:10px">${F('Backdrop',seg('fx.bg',fx.bg,[['solid','Solid'],['gradient','Glow'],['carbon','Carbon'],['grid','Grid'],['hex','Hex'],['plate','Plate'],['grunge','Grunge']]),1)}</div></div>
-   <div class="sec"><h3>Standby &amp; loading</h3>${d.logo?`<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><img src="${esc(d.logo)}" alt="" style="height:54px;max-width:160px;object-fit:contain;background:#00000055;border-radius:8px;padding:4px"><button class="btn" id="logoX">Remove</button></div>`:''}
-    <button class="btn" style="width:100%" id="logoPick">${d.logo?'Change':'Choose'} standby image…</button><p class="p" style="margin:6px 0 10px">Shown on the standby screen for this game: a logo or picture you have. Otherwise you get a simple icon.</p>
-    ${F('Loading a race',seg('th.between',d.between||'hold',[['hold','Race info'],['driveby','Drive-by'],['streaks','Light speed'],['dash','Keep dash']]),1)}</div>
+   <div class="sec"><h3>Standby, logo &amp; animations</h3><p class="p" style="margin-bottom:8px">The standby screen, logo, startup and shutdown animations and the loading screen are set per game.</p><button class="btn" style="width:100%" data-mode="game">${icon('game')}Open Game settings</button></div>
    <div class="sec"><h3>Effects</h3><p class="p" style="margin-bottom:10px">${[...(d.edges||[]).filter(e=>e.on).map(e=>e.name),...FXL.filter(([k])=>fx[k]).map(x=>x[1])].join(' · ')||'None on'}</p><button class="btn" style="width:100%" data-mode="effects">${icon('effects')}Edit effects</button></div>
-   <div class="sec"><h3>Type</h3>${F('Font',`<select data-b="th.font" data-re="1">${Object.keys(FONTS).map(f=>`<option ${f==d.font?'selected':''}>${f}</option>`).join('')}</select>`)}
+   <div class="sec"><h3>Type</h3>${F('Font',`<button class="btn" id="fontBtn" style="width:100%;justify-content:space-between;font-family:${FONTS[d.font]}">${esc(d.font)} ${icon('chev')}</button>`)}
     <div style="font:800 40px/1 ${FONTS[d.font]};padding:6px 0 10px 92px;color:${esc(d.accent)}">4 · 212</div>${F('Speed',seg('th.units',d.units,[['kmh','km/h'],['mph','mph']]))}</div>
    ${profSec()}`;return}
   const T=WT[w.type],has=k=>T.f.includes(k);let h=`<div class="title"><div class="tag">${wicon(w.type)}</div><h2>${esc(T.n)}</h2><div class="grow"></div><button class="icon" id="dupW" title="Duplicate (Ctrl+D)" aria-label="Duplicate">${icon('copy')}</button><button class="icon" id="delW" title="Delete" aria-label="Delete">${icon('trash')}</button></div>`;
@@ -353,7 +401,13 @@ function openPicker(btn){const b=btn.dataset.pick,curV=getB(b);
  const p=openPop(btn,`<div class="q"><div>${icon('search')}<input placeholder="Search data…" aria-label="Search data"></div></div><div class="ls">${list('')}</div><div class="ft"><input placeholder="Custom SimHub property" value="${DATA.some(([,l])=>l.some(([k])=>k==curV))?'':esc(curV||'')}"><button class="btn" data-pv-custom="1">Use</button></div>`);
  p.dataset.target=b;const q=p.querySelector('.q input');q.focus();q.addEventListener('input',()=>p.querySelector('.ls').innerHTML=list(q.value.trim().toLowerCase()));
  q.addEventListener('keydown',e=>{if(e.key=='Enter'){const f=p.querySelector('[data-pv]');f&&f.click()}})}
-function openProfiles(btn){openPop(btn,`<div class="ls">${cfg.Profiles.map((p,i)=>`<button data-tab="${i}" aria-current="${i==cur}"><i style="background:${esc(p.Dash.accent)}"></i>${esc(p.Game.split('|')[0])}<small>${p.Dash.pages.length} page${p.Dash.pages.length>1?'s':''} · ${p.Zones.length} zones</small></button>`).join('')}</div><div class="ft"><button class="btn" style="flex:1" id="newp">${icon('plus')}New profile</button></div>`,'pmenu')}
+const profName=p=>{const a=p.Game.split('|');return (typeof gameName=='function'&&gameName(a[0]))||a[0]};
+function openProfiles(btn){const list=q=>cfg.Profiles.map((p,i)=>!q||p.Game.toLowerCase().includes(q)||profName(p).toLowerCase().includes(q)?`<button data-tab="${i}" aria-current="${i==cur}">${p.Dash.logo?`<img src="${esc(p.Dash.logo)}" alt="" style="width:34px;height:20px;object-fit:contain">`:`<i style="background:${esc(p.Dash.accent)}"></i>`}<span style="display:grid;text-align:left;min-width:0"><b style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(profName(p))}</b><small>${p.Dash.pages.length} page${p.Dash.pages.length>1?'s':''} · ${p.Zones.length} zones</small></span></button>`:'').join('')||'<p class="empty">No game matches.</p>';
+ const P2=openPop(btn,`<div class="q"><div>${icon('search')}<input placeholder="Find a game…" aria-label="Find a game"></div></div><div class="ls">${list('')}</div><div class="ft"><button class="btn" style="flex:1" id="newp">${icon('plus')}New profile</button></div>`,'pmenu');
+ const q=P2.querySelector('.q input');q.focus();q.addEventListener('input',()=>P2.querySelector('.ls').innerHTML=list(q.value.trim().toLowerCase()));q.addEventListener('keydown',e=>{if(e.key=='Enter'){const f=P2.querySelector('[data-tab]');f&&f.click()}})}
+// font picker: searchable, each name shown in its own font
+function openFonts(btn){const cur0=P_().Dash.font,list=q=>Object.keys(FONTS).filter(f=>!q||f.toLowerCase().includes(q)).map(f=>`<button data-font="${esc(f)}" aria-current="${f==cur0}"><span style="font:600 20px ${FONTS[f]}">${esc(f)}</span><small style="font:600 14px ${FONTS[f]}">4 · 212 km/h</small></button>`).join('')||'<p class="empty">No font matches.</p>';
+ const P2=openPop(btn,`<div class="q"><div>${icon('search')}<input placeholder="Find a font…" aria-label="Find a font"></div></div><div class="ls">${list('')}</div>`);const q=P2.querySelector('.q input');q.focus();q.addEventListener('input',()=>P2.querySelector('.ls').innerHTML=list(q.value.trim().toLowerCase()))}
 function dialog(title,body){const D=$('#dlg');D.innerHTML=`<div class="dh"><h2>${title}</h2><button class="icon" id="close" aria-label="Close">${icon('x')}</button></div><div class="db">${body}</div>`;D.showModal();return D}
 let tplGame=null;
 function openTemplates(forNew,game){const gk=game||tplGame||(GAMES.find(g=>g.g.split('|').some(a=>P_().Game.toLowerCase().includes(a.toLowerCase())))||{k:'all'}).k;tplGame=gk;
@@ -502,6 +556,13 @@ function act(e){const b=e.target.closest('button');if(!b)return;const d=b.datase
  if(d.gm){setGameMode(d.gm=='game');return}
  if(b.id=='logoX'){const t=P_().Dash;delete t.logo;commit();render();return}
  if(b.id=='logoPick'){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.onchange=()=>{const f=inp.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,720/img.width,360/img.height),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);P_().Dash.logo=c.toDataURL('image/png');URL.revokeObjectURL(img.src);commit();render();toast('Standby image set')};img.src=URL.createObjectURL(f)};inp.click();return}
+ if(b.id=='fontBtn'){openFonts(b);return}
+ if(d.font){P_().Dash.font=d.font;closePop();commit();render();return}
+ if(b.id=='addRule'){const D=P_().Dash;hubPrep(D);D.carRules.push({when:'before',v:1990,page:0});commit();render();return}
+ if(d.delrule!=null){P_().Dash.carRules.splice(+d.delrule,1);commit();render();return}
+ if(b.id=='logoFind'){const term=profName(P_());b.textContent='Searching…';fetch('/api/logo?term='+encodeURIComponent(term)).then(r=>r.json()).then(j=>{if(j.error){toast(j.error);render();return}
+   const img=new Image();img.onload=()=>{const k=Math.min(1,640/img.width,300/img.height),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);P_().Dash.logo=c.toDataURL('image/png');commit();render();toast('Logo found: '+j.name)};img.src=j.image}).catch(()=>{toast('Couldn\'t reach Steam');render()});return}
+ if(b.id=='sdZip'){sdZip();return}
  if(d.brush){brush=d.brush;render();return}
  if(id=='revZ'){const z=Z_();if(z){z.Leds=zl(z).reverse();z.Reverse=false;commit();render()}return}
  if(id=='delZ'){p.Zones.splice(selZ,1);selZ=-1;brush='new';commit();render();toast('Zone deleted · Ctrl+Z to undo');return}
@@ -537,6 +598,7 @@ function fxPreviewTel(t,ms){const o=Object.assign({},t),s=ms/1000,k=prevFx.k;
 function togglePlay(){playing=!playing;if(playing)T0=performance.now()-Tp*1000;$('#play').innerHTML=icon(playing?'pause':'play')}
 document.addEventListener('click',e=>{if(popEl&&!popEl.contains(e.target)&&!e.target.closest('[data-pick],#profBtn,[data-cp]'))closePop();if(popEl&&popEl.classList.contains('cpop')&&popEl.contains(e.target))return;act(e)});
 document.addEventListener('input',e=>{const t=e.target;
+ if(t.id=='gameQ'){const S=$('#side');S.dataset.q=t.value.trim().toLowerCase();const pos=t.selectionStart;renderSide();const n=$('#gameQ');n.focus();n.setSelectionRange(pos,pos);return}
  if(t.id=='scrub'){playing=false;$('#play').innerHTML=icon('play');Tp=t.value/10;return}
  if(t.dataset.man){man[t.dataset.man]=+t.value;const f=BENCH.find(x=>x[0]==t.dataset.man);t.nextElementSibling.textContent=f[5](+t.value);return}
  if(t.type=='range'&&t.nextElementSibling&&t.nextElementSibling.dataset.suf!=null)t.nextElementSibling.textContent=t.value+t.nextElementSibling.dataset.suf;

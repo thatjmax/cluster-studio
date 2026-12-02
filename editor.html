@@ -321,11 +321,33 @@ body.kiosk>:not(#kiosk){display:none!important}
 @keyframes dust{from{transform:translate(40px,0) scale(.4);opacity:.9}to{transform:translate(-160px,-30px) scale(1.8);opacity:0}}
 .lb-spark i{position:absolute;right:30px;bottom:30px;width:6px;height:6px;border-radius:50%;background:#ffd27f;box-shadow:0 0 10px #ff8a00;animation:spark .6s ease-out infinite}.lb-spark i:nth-child(2){animation-delay:-.15s}.lb-spark i:nth-child(3){animation-delay:-.3s}.lb-spark i:nth-child(4){animation-delay:-.45s}
 @keyframes spark{from{transform:translate(0,0);opacity:1}to{transform:translate(-120px,-50px);opacity:0}}
-.ls{position:absolute;inset:0;overflow:hidden;background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--acc) 25%,transparent),transparent 60%)}
-.ls i{position:absolute;left:50%;top:50%;width:var(--l);height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--acc) 60%,#fff));transform-origin:0 50%;animation:warp 1s cubic-bezier(.5,0,1,.6) infinite;animation-delay:var(--d)}
+.kw{position:absolute;inset:0;overflow:hidden;background:radial-gradient(circle at 50% 50%,color-mix(in srgb,var(--acc) 25%,transparent),transparent 60%)}
+.kw i{position:absolute;left:50%;top:50%;width:var(--l);height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--acc) 60%,#fff));transform-origin:0 50%;animation:warp 1s cubic-bezier(.5,0,1,.6) infinite;animation-delay:var(--d)}
 @keyframes warp{0%{transform:rotate(var(--a)) translateX(30px) scaleX(.05);opacity:0}20%{opacity:1}100%{transform:rotate(var(--a)) translateX(1100px) scaleX(1.3);opacity:0}}
-.ls-c{position:absolute;left:50%;top:50%;width:80px;height:80px;margin:-40px;border-radius:50%;background:#fff;filter:blur(25px);opacity:.6;animation:ldBlink 1.2s ease-in-out infinite}
-@media(prefers-reduced-motion:reduce){.lb-car,.lb-road,.lb-lines i,.ls i,.lb-car .wh{animation:none}}
+.kw-c{position:absolute;left:50%;top:50%;width:80px;height:80px;margin:-40px;border-radius:50%;background:#fff;filter:blur(25px);opacity:.6;animation:ldBlink 1.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.lb-car,.lb-road,.lb-lines i,.kw i,.lb-car .wh{animation:none}}
+
+/* proximity arrows */
+.ov-prx{position:absolute;inset:0;pointer-events:none;z-index:6}
+.px{position:absolute;display:flex;opacity:0;transition:opacity .15s}.px.on{opacity:1}
+.px i{width:0;height:0;border:26px solid transparent;filter:drop-shadow(0 0 12px var(--pc));animation:pxRun 0.9s linear infinite}
+.px-l{left:6px;top:0;bottom:0;flex-direction:column;justify-content:space-around}.px-l i{border-right:34px solid var(--pc);border-left:0}
+.px-r{right:6px;top:0;bottom:0;flex-direction:column;justify-content:space-around}.px-r i{border-left:34px solid var(--pc);border-right:0}
+.px-b{left:12%;right:12%;bottom:4px;justify-content:space-around}.px-b i{border-top:30px solid var(--pc);border-bottom:0;border-width:30px 22px 0}
+.px-l i,.px-r i{animation-name:pxRunV}.px i:nth-child(2){animation-delay:-.22s}.px i:nth-child(3){animation-delay:-.45s}.px i:nth-child(4){animation-delay:-.67s}.px i:nth-child(5){animation-delay:-.3s}.px i:nth-child(6){animation-delay:-.6s}.px i:nth-child(7){animation-delay:-.15s}
+@keyframes pxRunV{0%{opacity:.15;transform:translateY(-30px)}50%{opacity:1}100%{opacity:.15;transform:translateY(30px)}}
+@keyframes pxRun{0%,100%{opacity:.25}50%{opacity:1}}
+/* standby canvas */
+.sb-cv{position:absolute;inset:0;width:100%;height:100%;filter:blur(6px) saturate(1.15);transform:scale(1.04)}
+.sb-cv.sharp{filter:none;transform:none}
+/* startup / shutdown styles */
+#kiosk.in-scan{animation:inScan 1.1s cubic-bezier(.3,.7,.2,1) both}@keyframes inScan{from{clip-path:inset(0 0 100% 0)}to{clip-path:inset(0 0 0 0)}}
+#kiosk.in-glitch{animation:inGlitch .9s steps(9) both}@keyframes inGlitch{0%{filter:hue-rotate(90deg) contrast(2);transform:translateX(-14px);opacity:.2}20%{transform:translateX(10px) skewX(-6deg)}40%{filter:hue-rotate(-60deg);transform:translateX(-6px);opacity:.8}60%{transform:translateX(4px) skewX(3deg)}100%{filter:none;transform:none;opacity:1}}
+#kiosk.in-sweep .w{animation:wIn .7s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,300ms)}
+#kiosk.out-fade .w{animation:wOut .6s ease-in both;animation-delay:var(--o,0ms)}@keyframes wOut{to{opacity:0;transform:translateY(14px) scale(.96);filter:blur(6px)}}
+#kiosk.out-sweep .w{animation:wDrop .7s cubic-bezier(.6,0,.8,.4) both;animation-delay:var(--o,0ms)}@keyframes wDrop{to{opacity:0;transform:translateY(500px) rotate(4deg)}}
+#kiosk.out-poweroff{animation:pOff .8s ease-in both}@keyframes pOff{0%{transform-origin:50% 50%}45%{transform:scaleY(.008) scaleX(1);filter:brightness(3)}80%{transform:scaleY(.008) scaleX(0.02);filter:brightness(4)}100%{transform:scaleY(.008) scaleX(0);filter:brightness(4);opacity:0}}
+#kiosk.in-std{animation:stdIn 1.2s ease-out both}@keyframes stdIn{from{opacity:0;filter:blur(20px)}to{opacity:1;filter:none}}
 @media(prefers-reduced-motion:reduce){.sb-bg i,.sb-grid,.sb-line,#kscreen.ignite .w,.kign{animation:none}}
 
 #ktest{z-index:10;pointer-events:none}#ktest:empty{display:none}
@@ -338,6 +360,13 @@ body.kiosk>:not(#kiosk){display:none!important}
 .ktoast{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#000c;color:#fff;font:800 70px "Saira Condensed",sans-serif;padding:20px 50px;border-radius:24px;border:3px solid #ffffff33;z-index:20;pointer-events:none;transition:opacity .3s}
 .idle b{font:800 200px/1 "Saira Condensed",sans-serif;font-variant-numeric:tabular-nums}.idle span{font:600 34px Saira,sans-serif;opacity:.5}
 @media(prefers-reduced-motion:reduce){.ov-lines,.w b.gp{animation:none}.w-bar .fl,.tog i,.tog i::after,.toast{transition:none}.pill[data-s=game] b{animation:none}}
+[hidden]{display:none!important}
+.lnk{color:var(--acc);text-decoration:underline;padding:0;font:inherit;background:none;border:0;cursor:pointer}
+.glist{display:grid;gap:6px}.glist button{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel);text-align:left;color:var(--ink)}
+.glist button[aria-current=true]{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.glist img{width:46px;height:28px;object-fit:contain}.glist i{width:12px;height:12px;border-radius:50%;flex:none}
+.glist span{display:grid;min-width:0}.glist b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.glist small{color:var(--mute);font-size:12px}
+.rule{display:grid;grid-template-columns:.8fr 1.2fr auto;gap:6px;margin-bottom:10px;align-items:center}.rule>select:first-child{grid-column:1/-1}.rule select,.rule input{min-width:0}
+.sdl{display:grid;gap:4px;font-size:12px}.sdl div{display:grid;gap:2px}.sdl span{color:var(--ink)}.sdl code{color:var(--mute);font-size:10.5px;word-break:break-all}
 </style></head><body>
 
 <header class="bar">
@@ -352,7 +381,7 @@ body.kiosk>:not(#kiosk){display:none!important}
 </header>
 
 <div class="app">
- <nav class="rail" aria-label="Mode"><button data-mode="screen"></button><button data-mode="ring"></button><button data-mode="effects"></button><button data-mode="device"></button></nav>
+ <nav class="rail" aria-label="Mode"><button data-mode="game"></button><button data-mode="screen"></button><button data-mode="ring"></button><button data-mode="effects"></button><button data-mode="device"></button></nav>
  <aside class="side" id="side"></aside>
  <main class="canvas" id="canvas">
   <div class="chip" id="hint"></div><nav class="pages" id="pages" aria-label="Pages"></nav>
@@ -388,7 +417,8 @@ const DATA=[
  ['Sectors',[['CurrentSectorIndex','Current sector'],['Sector1LastLapTime','Sector 1 (last)'],['Sector2LastLapTime','Sector 2 (last)'],['Sector3LastLapTime','Sector 3 (last)'],['Sector1BestLapTime','Sector 1 (best)'],['Sector2BestLapTime','Sector 2 (best)'],['Sector3BestLapTime','Sector 3 (best)']]],
  ['Impacts',[['@Cluster.Impact','Hit detected (from g-force)'],['@Cluster.ImpactG','Hit strength (g)']]],
  ['Race',[['Position','Position'],['OpponentsCount','Cars in session'],['CurrentLap','Lap'],['TotalLaps','Total laps'],['RemainingLaps','Laps remaining'],['SessionTimeLeft','Session time left'],['IsInPitLane','In pit lane']]],
- ['Spotter',[['SpotterCarLeft','Car on the left'],['SpotterCarRight','Car on the right']]],
+ ['Spotter',[['SpotterCarLeft','Car on the left'],['SpotterCarRight','Car on the right'],['@PersistantTrackerPlugin.DriverBehind_00_Gap','Gap to car behind (s)'],['@PersistantTrackerPlugin.DriverAhead_00_Gap','Gap to car ahead (s)']]],
+ ['Car',[['@_CarPI','Performance index (Forza)'],['@_Cyl','Cylinders (Forza)'],['@_Drive','Drivetrain 0 FWD · 1 RWD · 2 AWD (Forza)']]],
  ['Fuel & car',[['FuelPercent','Fuel %'],['Fuel','Fuel (L)'],['MaxFuel','Tank size'],['EstimatedFuelRemaingLaps','Fuel laps left'],['CarDamagesMax','Damage (worst)'],['CarDamagesAvg','Damage (average)'],['WaterTemperature','Water temp'],['OilTemperature','Oil temp'],['OilPressure','Oil pressure'],['BrakeBias','Brake bias'],['TCLevel','TC level'],['ABSLevel','ABS level']]],
  ['Tyres',[['TyreTemperatureFrontLeft','Tyre temp FL'],['TyreTemperatureFrontRight','Tyre temp FR'],['TyreTemperatureRearLeft','Tyre temp RL'],['TyreTemperatureRearRight','Tyre temp RR'],['TyrePressureFrontLeft','Pressure FL'],['TyrePressureFrontRight','Pressure FR'],['TyrePressureRearLeft','Pressure RL'],['TyrePressureRearRight','Pressure RR'],['TyreWearFrontLeft','Wear FL'],['TyreWearFrontRight','Wear FR'],['TyreWearRearLeft','Wear RL'],['TyreWearRearRight','Wear RR']]],
  ['Assists & flags',[['TCActive','TC active'],['ABSActive','ABS active'],['PitLimiterOn','Pit limiter'],['Flag_Green','Green flag'],['Flag_Yellow','Yellow flag'],['Flag_Blue','Blue flag'],['Flag_White','White flag'],['Flag_Checkered','Chequered flag']]],
@@ -690,17 +720,20 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
   Z({Name:'Car Left',Type:'flag',Property:P+'SpotterCarLeft',Max:250,Colors:[[255,178,30]],Leds:[59,58,57,56,55,54]}),
   Z({Name:'Car Right',Type:'flag',Property:P+'SpotterCarRight',Max:250,Colors:[[255,178,30]],Leds:[24,25,26,27,28,29]}),
   Z({Name:'HIT',Type:'flag',Property:'custom:hit',Max:250,Colors:[[255,45,85]],Leds:Array.from({length:25},(_,i)=>54-i)})];
- const fhTheme=pages=>theme('#ff3fa4','Orbitron',{bg:'#12002a',panel:'#22004a',text:'#ffe8ff',fx:Object.assign({},FXDEF,{pop:true,neon:true,scan:true,lines:true,boot:true,bg:'grid'}),between:'driveby',
-  edges:[...spot('#ffb21e'),EL({name:'Rev glow',size:37,flash:true,start:82}),hitEdge()],pages});
+ const fhTheme=(pages,extra)=>theme('#ff3fa4','Orbitron',Object.assign({bg:'#12002a',panel:'#22004a',text:'#ffe8ff',fx:Object.assign({},FXDEF,{pop:true,neon:true,scan:true,lines:true,boot:true,bg:'grid'}),between:'driveby',
+  edges:[...spot('#ffb21e'),EL({name:'Rev glow',size:37,flash:true,start:82}),hitEdge()],pages},extra||{}));
  const fhTach=()=>Wg('tach',40,24,1840,56,{style:'gradient',colors:['#ff0096','#ff7800','#ffe600']});
- add('fh6','fh-yours','Your Horizon','Your own cruise layout, plus a race page in the same style. The cluster switches between them by itself: cruise in free roam, race in events.',
+ add('fh6','fh-yours','Your Horizon','Your own cruise layout, a race page in the same style, and an analog Classic page for cars built before 1990. The cluster switches between them by itself.',
   {ShiftFlash:'all',ShiftColor:[255,220,0],Zones:fhZones,Dash:fhTheme([
    auto(pg('Cruise',[fhTach(),Wg('speed',560,90,800,370,{unit:'mph',color:'#ffe600'}),Wg('gear',1230,60,260,360,{color:'#ff3fa4'}),Wg('clock',751,28,418,104,{h24:false,color:'#ff3fa4',card:true}),
     Wg('laps',76,28,320,130,{mode:'laps',label:'Lap'}),Wg('pedals',1720,90,160,320,{card:true}),Wg('lamp',1540,275,150,120,{label:'TC',prop:P+'TCActive',color:'#ffd60a',flash:true}),Wg('lamp',1540,132,150,120,{label:'ABS',prop:P+'ABSActive',color:'#ff6e00',flash:true}),
     Wg('value',76,182,478,128,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time'}),Wg('laps',370,25,320,130,{mode:'pos',label:'Position',color:'#ff2fb3'}),Wg('value',82,310,478,128,{label:'Best Lap',prop:P+'BestLapTime',fmt:'time'})]),'free roam'),
    auto(pg('Race',[fhTach(),Wg('laps',40,100,440,200,{mode:'pos',label:'Position',color:'#ff2fb3',card:true}),Wg('laps',40,320,440,140,{mode:'laps',label:'Lap',card:true}),
     Wg('speed',500,90,740,370,{unit:'mph',color:'#ffe600'}),Wg('gear',1250,80,240,380,{color:'#ff3fa4'}),
-    Wg('value',1510,90,370,120,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1510,225,370,110,{label:'Best Lap',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('value',1510,350,370,110,{label:'Last Lap',prop:P+'LastLapTime',fmt:'time',card:true})]),'race')])});
+    Wg('value',1510,90,370,120,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),Wg('value',1510,225,370,110,{label:'Best Lap',prop:P+'BestLapTime',fmt:'time',card:true}),Wg('value',1510,350,370,110,{label:'Last Lap',prop:P+'LastLapTime',fmt:'time',card:true})]),'race'),
+   pg('Classic',[Wg('dial',40,30,420,420,{face:'dark',color:'#ff3fa4',digital:true}),Wg('gear',500,60,300,380,{color:'#ffe600'}),Wg('value',820,90,560,150,{label:'Current Lap',prop:P+'CurrentLapTime',fmt:'time',card:true}),
+    Wg('laps',820,260,270,190,{mode:'pos',label:'Position',color:'#ff2fb3',card:true}),Wg('clock',1110,260,270,190,{h24:false,color:'#ff3fa4',card:true}),Wg('dial',1460,30,420,420,dl({prop:P+'SpeedMph',label:'MPH',max:200,ticks:10,face:'dark',color:'#ffe600'}))])],
+   {carRules:[{when:'before',v:1990,page:2}],standby:{style:'synth'},anim:{intro:'ignite',outro:'poweroff'},prox:{on:true,color:'#ffb21e',rear:true,gap:0.6}})});
  add('fh6','fh-events','Horizon events','Three pages that follow what you are doing: a clean cruise view in free roam, position and laps in races, and a big-number speed page you can flip to from a Stream Deck.',
   {ShiftFlash:'all',ShiftColor:[255,220,0],Zones:[rpmZ({Colors:[[0,229,255],[255,63,164],[255,230,0]]}),Z({Name:'HIT',Type:'flag',Start:30,Length:24,Property:'custom:hit',Colors:[[255,45,85]],Flash:true})],
    Dash:theme('#00e5ff','Orbitron',{bg:'#060019',panel:'#140a35',text:'#f2f0ff',fx:Object.assign({},FXDEF,{neon:true,pop:true,bg:'gradient'}),between:'streaks',edges:[...spot('#ffb21e'),hitEdge()],pages:[
@@ -791,6 +824,15 @@ const gearTxt=v=>v==null?'N':v==='0'||v===0?'N':v==='-1'||v===-1?'R':String(v);
 const tyreCol=(mode,v)=>{if(v==null||isNaN(v))return'#ffffff14';if(mode=='temp')return v<70?'#0a84ff':v<100?'#30d158':v<110?'#ffb21e':'#ff3b30';if(mode=='wear')return hex(mix([[255,59,48],[255,178,30],[48,209,88]],clamp((v-40)/60)));return'#ffffff22'};
 
 /* ---------- dash renderer (studio canvas, thumbnails and the cluster screen) ---------- */
+// Which page the cluster shows: a matching car rule, then the page set for this kind of session, then the manual page
+const carInfo=t=>{const n=String(t._Car||''),m=n.match(/\b(19[0-9]{2}|20[0-9]{2})\b/);return{name:n,year:m?+m[1]:null,pi:+t._CarPI||0,cyl:+t._Cyl||0,drive:t._Drive==null?null:+t._Drive}};
+const CAR_RULES={before:['Built before',(c,v)=>c.year!=null&&c.year<+v],from:['Built in or after',(c,v)=>c.year!=null&&c.year>=+v],name:['Name contains',(c,v)=>!!v&&c.name.toLowerCase().includes(String(v).toLowerCase())],
+ cyl:['Cylinders at least',(c,v)=>c.cyl>=+v&&c.cyl>0],cylmax:['Cylinders at most',(c,v)=>c.cyl>0&&c.cyl<=+v],pi:['Performance index at least',(c,v)=>c.pi>=+v],drive:['Drivetrain is',(c,v)=>c.drive!=null&&c.drive==+v]};
+const RACE_TYPES=[['free roam','Free roam'],['race','Any race'],['circuit','Circuit (laps)'],['sprint','Sprint (A to B)'],['qualify','Qualifying'],['practice','Practice'],['time trial','Time trial'],['drift','Drift'],['derby','Derby']];
+function autoPage(p,t){const d=p.Dash,n=(d.pages||[]).length;if(!n)return-1;const ok=i=>i!=null&&i!==''&&+i>=0&&+i<n;
+ const c=carInfo(t);for(const r of d.carRules||[]){const R=CAR_RULES[r.when];if(R&&R[1](c,r.v)&&ok(r.page))return+r.page}
+ const mp=d.modePages||{};if(t._Sub&&ok(mp[t._Sub]))return+mp[t._Sub];if(t._Mode&&ok(mp[t._Mode]))return+mp[t._Mode];
+ const i=(d.pages||[]).findIndex(x=>x.auto&&(x.auto==t._Sub||x.auto==t._Mode));return i}
 function buildDash(host,prof,editable,page){
  const d=prof.Dash,pages=d.pages||[{widgets:d.widgets||[]}],P0=pages[((page||0)%pages.length+pages.length)%pages.length],fx=Object.assign({},FXDEF,d.fx||{}),shiftCol=hex(prof.ShiftColor||[0,80,255]);
  host.innerHTML='';host.style.color=d.text;host.style.fontFamily=FONTS[d.font]||FONTS['Saira Condensed'];host.style.setProperty('--wp',d.panel);host.style.setProperty('--acc',d.accent);
@@ -894,6 +936,10 @@ function buildDash(host,prof,editable,page){
  const oLines=fx.lines&&ov('lines'),oScan=fx.scan&&ov('scan'),oVig=fx.vig&&ov('vig');
  if(oLines)oLines.style.animationDuration=(0.15+(100-fo.lines.speed)/100*.6).toFixed(2)+'s';
  if(oScan)oScan.style.opacity=fo.scan.amt/50;if(oVig)oVig.style.background=`radial-gradient(ellipse at center,transparent ${Math.round(75-fo.vig.amt*.35)}%,#000000${Math.round(Math.min(255,fo.vig.amt*2.4)).toString(16).padStart(2,'0')} 100%)`;
+// proximity: chevrons that run along the screen edges while a car is beside you (left/right) or close behind (bottom)
+ const px=Object.assign({on:false,color:'#ffb21e',rear:true,gap:0.6},d.prox||{});let pxEl=null;
+ if(px.on){pxEl=ov('prx');pxEl.style.setProperty('--pc',px.color);pxEl.innerHTML=['l','r','b'].map(k=>`<div class="px px-${k}">${'<i></i>'.repeat(k=='b'?7:4)}</div>`).join('')}
+ const pxL=pxEl&&pxEl.querySelector('.px-l'),pxR=pxEl&&pxEl.querySelector('.px-r'),pxB=pxEl&&pxEl.querySelector('.px-b');
  let hitT=-1e9,lastDmg=null;const bt0=performance.now();
  return(t,fl)=>{const now=performance.now(),F=t._FxOff?{}:fx;
   if(F.boot&&now-bt0<fo.boot.ms){const k=Math.sin(Math.min(1,(now-bt0)/fo.boot.ms)*Math.PI);t=Object.assign({},t,{_RpmPct:60+40*k,_Shift:false})}
@@ -914,6 +960,8 @@ function buildDash(host,prof,editable,page){
       sg.s.style.background=lit&&col?(L.color=='gradient'&&!(t._Shift&&L.src=='rpm')?hex(mix(L.colors.map(rgb),q)):col):'#ffffff10'}}}}
   if(oLines)oLines.style.opacity=on?clamp((Number(t[P+'SpeedKmh'])-fo.lines.start)/220)*fo.lines.amt/100:0;
   if(oScan)oScan.style.display=on?'':'none';if(oVig)oVig.style.display=on?'':'none';
+  if(pxEl){const L=Number(t[P+'SpotterCarLeft'])>0,Rr=Number(t[P+'SpotterCarRight'])>0,g=Number(t['PersistantTrackerPlugin.DriverBehind_00_Gap']),B=px.rear&&g>0&&g<px.gap;
+   pxL.classList.toggle('on',L);pxR.classList.toggle('on',Rr);pxB.classList.toggle('on',B);if(B)pxB.style.opacity=(0.35+0.65*(1-g/px.gap)).toFixed(2)}
  };
 }
 
@@ -946,7 +994,7 @@ function ringFrame(c,p,t,fl){
 }
 
 /* ---------- icons ---------- */
-const IC={swap:'<path d="M4 9h14l-4-4M20 15H6l4 4"/>',minus:'<path d="M5 12h14"/>',screen:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h4M15 10v4"/>',ring:'<rect x="2.5" y="5" width="19" height="14" rx="3.5" stroke-dasharray="2.6 2.2"/><rect x="6.5" y="9" width="11" height="6" rx="1"/>',device:'<path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+const IC={upload:'<path d="M12 16V4M7 9l5-5 5 5M4 18v2h16v-2"/>',download:'<path d="M12 4v12M7 11l5 5 5-5M4 18v2h16v-2"/>',game:'<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="13.5" r="1"/>',search2:'',swap:'<path d="M4 9h14l-4-4M20 15H6l4 4"/>',minus:'<path d="M5 12h14"/>',screen:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h4M15 10v4"/>',ring:'<rect x="2.5" y="5" width="19" height="14" rx="3.5" stroke-dasharray="2.6 2.2"/><rect x="6.5" y="9" width="11" height="6" rx="1"/>',device:'<path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',trash:'<path d="M4 7h16M10 11v6M14 11v6M9 7V4h6v3M6 7l1 13h10l1-13"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/>',
  front:'<rect x="9" y="9" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M15 9V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h4"/>',back:'<rect x="4" y="4" width="11" height="11" rx="2" fill="currentColor" fill-opacity=".25"/><path d="M15 9h4a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-4"/>',
  undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',redo:'<path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/>',play:'<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',pause:'<path d="M8 5v14M16 5v14" stroke-width="3.2"/>',
@@ -1020,9 +1068,9 @@ const pick=(b,v)=>`<button class="pick" data-pick="${b}"><span>${esc(friendly(v)
 /* ---------- rendering ---------- */
 function render(){renderProf();renderRail();rebuildDash();renderSide();renderInsp();markZone();fit()}
 function renderProf(){const p=P_();$('#profBtn').innerHTML=`<i class="dot" style="background:${esc(p.Dash.accent)}"></i>${esc(p.Game.split('|')[0])}<small>${cur+1}/${cfg.Profiles.length}</small>${icon('chev')}`}
-function renderRail(){document.querySelectorAll('[data-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.mode==mode);b.innerHTML=icon(b.dataset.mode)+{screen:'Screen',ring:'Ring',effects:'Effects',device:'Devices'}[b.dataset.mode]});
+function renderRail(){document.querySelectorAll('[data-mode]').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.mode==mode);b.innerHTML=icon(b.dataset.mode)+{game:'Game',screen:'Screen',ring:'Ring',effects:'Effects',device:'Devices'}[b.dataset.mode]});
  const s=$('#screen');s.classList.toggle('edit',mode=='screen');s.classList.toggle('ringmode',mode=='ring');s.classList.toggle('devmode',mode=='device');
- $('#hint').textContent=mode=='screen'?'Drag to move · corner to resize · drop gauges from the left':mode=='effects'?'Pick an effect, tune it on the right, press Preview to see it':mode=='ring'?ringHint():LIVE?'Live link to your hardware: test effects, patterns and values':'Devices connect when Cluster Studio runs on the rig'}
+ $('#hint').textContent=mode=='game'?'Everything for this game: logo, standby screen, animations, race types and Stream Deck':mode=='screen'?'Drag to move · corner to resize · drop gauges from the left':mode=='effects'?'Pick an effect, tune it on the right, press Preview to see it':mode=='ring'?ringHint():LIVE?'Live link to your hardware: test effects, patterns and values':'Devices connect when Cluster Studio runs on the rig'}
 function rebuildDash(){dashUp=buildDash($('#screen'),P_(),mode=='screen',curPage);renderPages();if(hovW)$(`.w[data-id="${CSS.escape(hovW)}"]`)?.classList.add('hov');placeTool()}
 
 const FXL=[['pop','Gear pop','Gear number bounces on each shift'],['neon','Neon glow','Glowing text and bars'],['lines','Speed lines','Streaks that build with speed'],['scan','Scanlines','Retro CRT lines'],['vig','Vignette','Darkened corners'],['boot','Start-up sweep','Revs sweep up when the cluster loads']];
@@ -1034,6 +1082,9 @@ const sideMini=sd=>`<svg class="smini" viewBox="0 0 30 12" aria-hidden="true"><r
 function syncAuto(){cfg.Profiles.forEach(p=>{if(p.Dash){ensureEdges(p.Dash);p.Zones=(p.Zones||[]).filter(z=>!z.Auto).concat(edgeZones(p))}})}
 const rng=(b,v,mn,mx,st,suf)=>`<div class="rng"><input type="range" min="${mn}" max="${mx}" step="${st}" data-b="${b}" data-t="num" value="${v}" aria-label="${esc(b)}"><b data-suf="${esc(suf)}">${v}${esc(suf)}</b></div>`;
 function renderSide(){const p=P_(),S=$('#side');
+ if(mode=='game'){const q=(S.dataset.q||'');S.innerHTML=`<div class="sec"><h3>Games <span>${cfg.Profiles.length}</span></h3><div class="q" style="margin-bottom:8px"><div>${icon('search')}<input id="gameQ" placeholder="Find a game…" value="${esc(q)}" aria-label="Find a game"></div></div>
+  <div class="glist">${cfg.Profiles.map((g,i)=>!q||g.Game.toLowerCase().includes(q)||profName(g).toLowerCase().includes(q)?`<button data-tab="${i}" aria-current="${i==cur}">${g.Dash.logo?`<img src="${esc(g.Dash.logo)}" alt="">`:`<i style="background:${esc(g.Dash.accent)}"></i>`}<span><b>${esc(profName(g))}</b><small>${g.Dash.pages.length} page${g.Dash.pages.length>1?'s':''}${g.Dash.carRules&&g.Dash.carRules.length?' · car rules':''}</small></span></button>`:'').join('')}</div>
+  <button class="btn" id="newp" style="width:100%;margin-top:8px">${icon('plus')}New profile</button></div>`;return}
  if(mode=='effects'){const D=p.Dash,fx=D.fx;ensureEdges(D);S.innerHTML=`<div class="sec"><h3>Edge lights <span>${D.edges.length}</span></h3>
   <ul class="fxl">${D.edges.map((L,i)=>`<li><button class="fxc" data-fxsel="e:${i}" aria-current="${selFx=='e:'+i}"><span><b>${esc(L.name)}</b><small>${sideMini(L.sides)} ${L.src=='rpm'?'RPM':esc(friendly(L.prop))}${L.ring?' · ring':''}</small></span></button><button class="tog mini" data-b="th.edges.${i}.on" data-v="${!L.on}" data-t="bool" aria-pressed="${!!L.on}" aria-label="${esc(L.name)} on/off"><i></i></button></li>`).join('')||'<li class="p">No edge lights yet.</li>'}</ul>
   <button class="btn" style="width:100%;margin-top:8px" id="addEdge">${icon('plus')}Add edge light</button></div>
@@ -1084,7 +1135,55 @@ function fxInsp(){if(selFx.startsWith('e:'))return edgeInsp();const p=P_(),fx=p.
  else if(k=='boot')h+=`<div class="sec"><h3>Duration</h3>${rng('fo.boot.ms',o.ms,500,3000,100,' ms')}</div>`;
  return`<div class="title"><div class="tag">${icon('effects')}</div><h2>${n[1]}</h2><div class="grow"></div>${tog('fx.'+k,fx[k],'').replace('class="tog"','class="tog mini" aria-label="On/off"')}</div>
   <div class="sec"><button class="pri" style="width:100%" id="prevFx">${icon('play')}Preview ${n[1].toLowerCase()}</button>${fx[k]?'':'<p class="p" style="margin-top:8px">This effect is off. Previewing switches it on.</p>'}</div>${h}`}
+/* ---------- Game hub: everything about one game in one place ---------- */
+const STB=[['lava','Lava'],['aurora','Aurora'],['synth','Synthwave'],['logo','Logo glow'],['minimal','Minimal']];
+const INTRO=[['ignite','Ignite'],['sweep','Sweep'],['scan','Scan'],['glitch','Glitch'],['none','None']],OUTRO=[['fade','Fade'],['poweroff','Power off'],['sweep','Drop'],['none','None']];
+function hubPrep(d){d.standby=Object.assign({style:'lava',clock:true,h24:false,date:true,name:true,speed:1},d.standby||{});d.anim=Object.assign({intro:'ignite',outro:'fade'},d.anim||{});
+ d.modePages=d.modePages||{};d.carRules=d.carRules||[];d.prox=Object.assign({on:false,color:'#ffb21e',rear:true,gap:0.6},d.prox||{});
+ // older "Show in" page settings become race-type rows
+ (d.pages||[]).forEach((pg,i)=>{if(pg.auto&&d.modePages[pg.auto]==null)d.modePages[pg.auto]=i})}
+const pageSel=(b,v,none='Default')=>`<select data-b="${b}" data-t="num" data-re="1"><option value="-1">${none}</option>${P_().Dash.pages.map((g,i)=>`<option value="${i}" ${+v===i?'selected':''}>${esc(g.name)}</option>`).join('')}</select>`;
+const SD_ACTIONS=()=>[['page-next','Next page'],['page-prev','Previous page'],...P_().Dash.pages.map((g,i)=>[`page?value=${i}`,g.name]),['brightness-up','Brighter'],['brightness-down','Dimmer'],['ring-toggle','Ring on/off'],['effects-toggle','Effects on/off'],['startup','Replay startup'],['show-idle','Show standby']];
+function gameHub(){const p=P_(),d=p.Dash;hubPrep(d);const o=d.standby,a=d.anim;
+ return`<div class="title"><div class="tag">${icon('game')}</div><h2>${esc(profName(p))}</h2></div>
+ <div class="sec"><h3>Game</h3>${F('Name',tx('p.Game',p.Game))}<p class="p" style="margin-top:6px">SimHub's name for the game; separate extra names with |.</p>
+  <div style="margin-top:10px">${cp('th.accent',d.accent,0,'Accent colour')}</div>
+  <div style="display:flex;gap:10px;align-items:center;margin:12px 0 8px">${d.logo?`<img src="${esc(d.logo)}" alt="" style="height:56px;max-width:170px;object-fit:contain;background:#00000066;border-radius:8px;padding:4px">`:`<div class="p">No logo yet</div>`}</div>
+  <div class="g2"><button class="btn" id="logoFind" ${LIVE?'':'disabled'}>${icon('search')}Find logo</button><button class="btn" id="logoPick">${icon('upload')}Choose image</button></div>${d.logo?'<button class="btn" id="logoX" style="width:100%;margin-top:6px">Remove logo</button>':''}
+  <p class="p" style="margin-top:6px">Find logo looks the game up on Steam from this PC. It's for your own screen; nothing is bundled with the app.</p></div>
+ <div class="sec"><h3>Standby screen</h3>${F('Style',seg('th.standby.style',o.style,STB),1)}${F('Speed',`<input type="range" min="0.3" max="2.5" step="0.1" data-b="th.standby.speed" data-t="num" value="${o.speed}">`)}
+  ${tog('th.standby.clock',o.clock,'Clock')}${o.clock?tog('th.standby.h24',o.h24,'24-hour')+tog('th.standby.date',o.date,'Date'):''}${tog('th.standby.name',o.name,'Game name or logo')}
+  <p class="p" style="margin-top:6px">With <b>No game → Match screen</b> (Devices), the LED ring copies the colours along the screen's edges, and stays dark where the screen is dark.</p>
+  <div class="fx" style="margin-top:8px"><button data-act="show-idle">Preview standby</button></div></div>
+ <div class="sec"><h3>Animations</h3>${F('Startup',seg('th.anim.intro',a.intro,INTRO),1)}${F('Shutdown',seg('th.anim.outro',a.outro,OUTRO),1)}${F('Loading a race',seg('th.between',d.between||'hold',[['hold','Race info'],['driveby','Drive-by'],['streaks','Light speed'],['dash','Keep dash']]),1)}
+  <div class="fx" style="margin-top:8px"><button data-act="startup">Preview startup</button><button data-act="show-hold">Preview loading</button></div></div>
+ <div class="sec"><h3>Race types <span>${RACE_TYPES.length}</span></h3><p class="p" style="margin-bottom:8px">Pick the page for each kind of session. The game decides what it reports: Forza only tells free roam from races, and circuit from sprint once you finish a lap.</p>
+  ${RACE_TYPES.map(([k,l])=>F(l,pageSel('th.modePages.'+k,d.modePages[k]??-1))).join('')}</div>
+ <div class="sec"><h3>Car rules <span>${d.carRules.length}</span></h3><p class="p" style="margin-bottom:8px">Switch page by the car you're driving. Forza names include the year, so "Built before 1990" can bring up an analog page for classics.</p>
+  ${d.carRules.map((r,i)=>`<div class="rule"><select data-b="th.carRules.${i}.when" data-re="1">${Object.entries(CAR_RULES).map(([k,[l]])=>`<option value="${k}" ${k==r.when?'selected':''}>${l}</option>`).join('')}</select>
+   ${r.when=='drive'?`<select data-b="th.carRules.${i}.v" data-t="num" data-re="1">${['FWD','RWD','AWD'].map((l,j)=>`<option value="${j}" ${+r.v===j?'selected':''}>${l}</option>`).join('')}</select>`:tx(`th.carRules.${i}.v`,r.v??'')}${pageSel(`th.carRules.${i}.page`,r.page,'Page…')}<button class="icon" data-delrule="${i}" aria-label="Remove rule">${icon('trash')}</button></div>`).join('')}
+  <button class="btn" id="addRule" style="width:100%">${icon('plus')}Add car rule</button>${LIVE&&live&&live._Car?`<p class="p" style="margin-top:6px">Now driving: <b>${esc(live._Car)}</b>${live._CarPI?` · PI ${esc(live._CarPI)}`:''}${live._Cyl?` · ${esc(live._Cyl)} cyl`:''}</p>`:''}</div>
+ <div class="sec"><h3>Proximity arrows</h3>${tog('th.prox.on',d.prox.on,'Arrows on the screen edges')}${d.prox.on?`${cp('th.prox.color',d.prox.color,0,'Arrow colour')}${tog('th.prox.rear',d.prox.rear,'Rear arrows (car close behind)')}`:''}
+  <p class="p" style="margin-top:6px">Left/right need a game that reports cars alongside (ACC, iRacing, AC, rFactor 2, LMU, AMS2). Forza doesn't send other cars' positions, so these stay off there.</p></div>
+ <div class="sec"><h3>Stream Deck</h3><p class="p" style="margin-bottom:8px">Use a "Website" (or API Ninja) button with "GET in background". Download gets you an icon for each action plus the address to paste.</p>
+  <div class="sdl">${SD_ACTIONS().slice(0,8).map(([k,l])=>`<div><span>${esc(l)}</span><code>${esc(sdUrl(k))}</code></div>`).join('')}</div>
+  <button class="btn" id="sdZip" style="width:100%;margin-top:8px">${icon('download')}Download icons &amp; addresses</button></div>`}
+// Stream Deck pack: a 144×144 icon per action in this game's colours, plus a list of the addresses to paste
+function crc32(b){let c,t=crc32.t;if(!t){t=crc32.t=[];for(let n=0;n<256;n++){c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}}c=~0;for(let i=0;i<b.length;i++)c=t[(c^b[i])&255]^(c>>>8);return~c>>>0}
+function zipStore(files){const enc=new TextEncoder(),parts=[],cd=[];let off=0;const u16=v=>[v&255,v>>8&255],u32=v=>[v&255,v>>8&255,v>>16&255,v>>>24&255];
+ for(const[name,data]of files){const nb=enc.encode(name),crc=crc32(data),h=[0x50,0x4b,3,4,20,0,0,0,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),0,0];
+  parts.push(new Uint8Array(h),nb,data);cd.push([0x50,0x4b,1,2,20,0,20,0,0,0,0,0,0,0,0,0,...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(off)],nb);off+=h.length+nb.length+data.length}
+ let cdl=0;const cdp=cd.map(x=>{const a=x instanceof Uint8Array?x:new Uint8Array(x);cdl+=a.length;return a});
+ return new Blob([...parts,...cdp,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cdl),...u32(off),0,0])],{type:'application/zip'})}
+async function sdZip(){const p=P_(),d=p.Dash,files=[],enc=new TextEncoder(),lines=[`Stream Deck buttons for ${profName(p)}`,'Use a "Website" action with "GET request in background" ticked (or API Ninja). Paste the address, set the icon.',''];
+ for(const[k,l]of SD_ACTIONS()){const c=document.createElement('canvas');c.width=c.height=144;const x=c.getContext('2d');x.fillStyle=d.bg;x.fillRect(0,0,144,144);
+  const g=x.createRadialGradient(72,150,10,72,150,150);g.addColorStop(0,d.accent+'aa');g.addColorStop(1,'transparent');x.fillStyle=g;x.fillRect(0,0,144,144);x.strokeStyle=d.accent;x.lineWidth=6;x.strokeRect(6,6,132,132);
+  x.fillStyle=d.text;x.textAlign='center';const glyph=k.startsWith('page?')?String(+k.split('=')[1]+1):{'page-next':'▶','page-prev':'◀','brightness-up':'☀+','brightness-down':'☀−','ring-toggle':'◯','effects-toggle':'✦',startup:'⏻','show-idle':'☾'}[k]||'•';
+  x.font=`700 52px ${FONTS[d.font]||'sans-serif'}`;x.fillText(glyph,72,74);x.font=`600 19px ${FONTS[d.font]||'sans-serif'}`;const words=l.length>14?l.slice(0,13)+'…':l;x.fillText(words,72,118);
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));files.push([`icons/${l.replace(/[^A-Za-z0-9 ]+/g,'').trim().replace(/ +/g,'-').toLowerCase()||k}.png`,new Uint8Array(await blob.arrayBuffer())]);lines.push(`${l}: ${sdUrl(k)}`)}
+ files.push(['Stream Deck addresses.txt',enc.encode(lines.join('\r\n'))]);const a=document.createElement('a');a.href=URL.createObjectURL(zipStore(files));a.download=`stream-deck-${profName(p).replace(/[^A-Za-z0-9]+/g,'-').toLowerCase()}.zip`;a.click();toast('Stream Deck pack downloaded')}
 function renderInsp(){const I=$('#insp'),p=P_();
+ if(mode=='game'){I.innerHTML=gameHub();return}
  if(mode=='effects'){I.innerHTML=fxInsp();return}
  if(mode=='screen'){const w=W_();
   if(!w){const d=p.Dash,fx=d.fx,pgs=d.pages;
@@ -1092,15 +1191,12 @@ function renderInsp(){const I=$('#insp'),p=P_();
    <div class="sec"><h3>Layouts</h3><button class="btn" style="width:100%" id="tplBtn">${icon('layout')}Browse layouts for ${esc(p.Game.split('|')[0])}</button></div>
    <div class="sec"><h3>Page <span>${curPage+1} of ${pgs.length}</span></h3>${F('Name',tx('pg.name',PG_().name))}
     <div class="g2"><button class="btn" id="dupPg">${icon('copy')}Duplicate</button><button class="btn" id="delPg" ${pgs.length<2?'disabled':''}>${icon('trash')}Delete</button></div>
-    ${F('Show in',`<select data-b="pg.auto" data-re="1">${[['','Manual only'],['race','Races'],['free roam','Free roam'],['qualify','Qualifying'],['practice','Practice'],['time trial','Time trials'],['drift','Drift']].map(([k,l])=>`<option value="${k}" ${k==(PG_().auto||'')?'selected':''}>${l}</option>`).join('')}</select>`)}
-    <p class="p" style="margin-top:8px">The cluster switches to this page by itself in that kind of session, if the game reports it (Forza only tells races from free roam). Stream Deck and button box page changes still work.</p></div>
+    <p class="p" style="margin-top:8px">Choose which page shows in races, free roam and so on, or for certain cars, under <button class="lnk" data-mode="game">Game</button>.</p></div>
    <div class="sec"><h3>Colours</h3><div class="g2">${cp('th.bg',d.bg,0,'Background')}${cp('th.panel',d.panel,0,'Cards')}${cp('th.text',d.text,0,'Text')}${cp('th.accent',d.accent,0,'Accent')}</div>
     <div style="margin-top:10px">${F('Backdrop',seg('fx.bg',fx.bg,[['solid','Solid'],['gradient','Glow'],['carbon','Carbon'],['grid','Grid'],['hex','Hex'],['plate','Plate'],['grunge','Grunge']]),1)}</div></div>
-   <div class="sec"><h3>Standby &amp; loading</h3>${d.logo?`<div style="display:flex;gap:10px;align-items:center;margin-bottom:10px"><img src="${esc(d.logo)}" alt="" style="height:54px;max-width:160px;object-fit:contain;background:#00000055;border-radius:8px;padding:4px"><button class="btn" id="logoX">Remove</button></div>`:''}
-    <button class="btn" style="width:100%" id="logoPick">${d.logo?'Change':'Choose'} standby image…</button><p class="p" style="margin:6px 0 10px">Shown on the standby screen for this game: a logo or picture you have. Otherwise you get a simple icon.</p>
-    ${F('Loading a race',seg('th.between',d.between||'hold',[['hold','Race info'],['driveby','Drive-by'],['streaks','Light speed'],['dash','Keep dash']]),1)}</div>
+   <div class="sec"><h3>Standby, logo &amp; animations</h3><p class="p" style="margin-bottom:8px">The standby screen, logo, startup and shutdown animations and the loading screen are set per game.</p><button class="btn" style="width:100%" data-mode="game">${icon('game')}Open Game settings</button></div>
    <div class="sec"><h3>Effects</h3><p class="p" style="margin-bottom:10px">${[...(d.edges||[]).filter(e=>e.on).map(e=>e.name),...FXL.filter(([k])=>fx[k]).map(x=>x[1])].join(' · ')||'None on'}</p><button class="btn" style="width:100%" data-mode="effects">${icon('effects')}Edit effects</button></div>
-   <div class="sec"><h3>Type</h3>${F('Font',`<select data-b="th.font" data-re="1">${Object.keys(FONTS).map(f=>`<option ${f==d.font?'selected':''}>${f}</option>`).join('')}</select>`)}
+   <div class="sec"><h3>Type</h3>${F('Font',`<button class="btn" id="fontBtn" style="width:100%;justify-content:space-between;font-family:${FONTS[d.font]}">${esc(d.font)} ${icon('chev')}</button>`)}
     <div style="font:800 40px/1 ${FONTS[d.font]};padding:6px 0 10px 92px;color:${esc(d.accent)}">4 · 212</div>${F('Speed',seg('th.units',d.units,[['kmh','km/h'],['mph','mph']]))}</div>
    ${profSec()}`;return}
   const T=WT[w.type],has=k=>T.f.includes(k);let h=`<div class="title"><div class="tag">${wicon(w.type)}</div><h2>${esc(T.n)}</h2><div class="grow"></div><button class="icon" id="dupW" title="Duplicate (Ctrl+D)" aria-label="Duplicate">${icon('copy')}</button><button class="icon" id="delW" title="Delete" aria-label="Delete">${icon('trash')}</button></div>`;
@@ -1300,7 +1396,13 @@ function openPicker(btn){const b=btn.dataset.pick,curV=getB(b);
  const p=openPop(btn,`<div class="q"><div>${icon('search')}<input placeholder="Search data…" aria-label="Search data"></div></div><div class="ls">${list('')}</div><div class="ft"><input placeholder="Custom SimHub property" value="${DATA.some(([,l])=>l.some(([k])=>k==curV))?'':esc(curV||'')}"><button class="btn" data-pv-custom="1">Use</button></div>`);
  p.dataset.target=b;const q=p.querySelector('.q input');q.focus();q.addEventListener('input',()=>p.querySelector('.ls').innerHTML=list(q.value.trim().toLowerCase()));
  q.addEventListener('keydown',e=>{if(e.key=='Enter'){const f=p.querySelector('[data-pv]');f&&f.click()}})}
-function openProfiles(btn){openPop(btn,`<div class="ls">${cfg.Profiles.map((p,i)=>`<button data-tab="${i}" aria-current="${i==cur}"><i style="background:${esc(p.Dash.accent)}"></i>${esc(p.Game.split('|')[0])}<small>${p.Dash.pages.length} page${p.Dash.pages.length>1?'s':''} · ${p.Zones.length} zones</small></button>`).join('')}</div><div class="ft"><button class="btn" style="flex:1" id="newp">${icon('plus')}New profile</button></div>`,'pmenu')}
+const profName=p=>{const a=p.Game.split('|');return (typeof gameName=='function'&&gameName(a[0]))||a[0]};
+function openProfiles(btn){const list=q=>cfg.Profiles.map((p,i)=>!q||p.Game.toLowerCase().includes(q)||profName(p).toLowerCase().includes(q)?`<button data-tab="${i}" aria-current="${i==cur}">${p.Dash.logo?`<img src="${esc(p.Dash.logo)}" alt="" style="width:34px;height:20px;object-fit:contain">`:`<i style="background:${esc(p.Dash.accent)}"></i>`}<span style="display:grid;text-align:left;min-width:0"><b style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(profName(p))}</b><small>${p.Dash.pages.length} page${p.Dash.pages.length>1?'s':''} · ${p.Zones.length} zones</small></span></button>`:'').join('')||'<p class="empty">No game matches.</p>';
+ const P2=openPop(btn,`<div class="q"><div>${icon('search')}<input placeholder="Find a game…" aria-label="Find a game"></div></div><div class="ls">${list('')}</div><div class="ft"><button class="btn" style="flex:1" id="newp">${icon('plus')}New profile</button></div>`,'pmenu');
+ const q=P2.querySelector('.q input');q.focus();q.addEventListener('input',()=>P2.querySelector('.ls').innerHTML=list(q.value.trim().toLowerCase()));q.addEventListener('keydown',e=>{if(e.key=='Enter'){const f=P2.querySelector('[data-tab]');f&&f.click()}})}
+// font picker: searchable, each name shown in its own font
+function openFonts(btn){const cur0=P_().Dash.font,list=q=>Object.keys(FONTS).filter(f=>!q||f.toLowerCase().includes(q)).map(f=>`<button data-font="${esc(f)}" aria-current="${f==cur0}"><span style="font:600 20px ${FONTS[f]}">${esc(f)}</span><small style="font:600 14px ${FONTS[f]}">4 · 212 km/h</small></button>`).join('')||'<p class="empty">No font matches.</p>';
+ const P2=openPop(btn,`<div class="q"><div>${icon('search')}<input placeholder="Find a font…" aria-label="Find a font"></div></div><div class="ls">${list('')}</div>`);const q=P2.querySelector('.q input');q.focus();q.addEventListener('input',()=>P2.querySelector('.ls').innerHTML=list(q.value.trim().toLowerCase()))}
 function dialog(title,body){const D=$('#dlg');D.innerHTML=`<div class="dh"><h2>${title}</h2><button class="icon" id="close" aria-label="Close">${icon('x')}</button></div><div class="db">${body}</div>`;D.showModal();return D}
 let tplGame=null;
 function openTemplates(forNew,game){const gk=game||tplGame||(GAMES.find(g=>g.g.split('|').some(a=>P_().Game.toLowerCase().includes(a.toLowerCase())))||{k:'all'}).k;tplGame=gk;
@@ -1449,6 +1551,13 @@ function act(e){const b=e.target.closest('button');if(!b)return;const d=b.datase
  if(d.gm){setGameMode(d.gm=='game');return}
  if(b.id=='logoX'){const t=P_().Dash;delete t.logo;commit();render();return}
  if(b.id=='logoPick'){const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.onchange=()=>{const f=inp.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,720/img.width,360/img.height),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);P_().Dash.logo=c.toDataURL('image/png');URL.revokeObjectURL(img.src);commit();render();toast('Standby image set')};img.src=URL.createObjectURL(f)};inp.click();return}
+ if(b.id=='fontBtn'){openFonts(b);return}
+ if(d.font){P_().Dash.font=d.font;closePop();commit();render();return}
+ if(b.id=='addRule'){const D=P_().Dash;hubPrep(D);D.carRules.push({when:'before',v:1990,page:0});commit();render();return}
+ if(d.delrule!=null){P_().Dash.carRules.splice(+d.delrule,1);commit();render();return}
+ if(b.id=='logoFind'){const term=profName(P_());b.textContent='Searching…';fetch('/api/logo?term='+encodeURIComponent(term)).then(r=>r.json()).then(j=>{if(j.error){toast(j.error);render();return}
+   const img=new Image();img.onload=()=>{const k=Math.min(1,640/img.width,300/img.height),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);P_().Dash.logo=c.toDataURL('image/png');commit();render();toast('Logo found: '+j.name)};img.src=j.image}).catch(()=>{toast('Couldn\'t reach Steam');render()});return}
+ if(b.id=='sdZip'){sdZip();return}
  if(d.brush){brush=d.brush;render();return}
  if(id=='revZ'){const z=Z_();if(z){z.Leds=zl(z).reverse();z.Reverse=false;commit();render()}return}
  if(id=='delZ'){p.Zones.splice(selZ,1);selZ=-1;brush='new';commit();render();toast('Zone deleted · Ctrl+Z to undo');return}
@@ -1484,6 +1593,7 @@ function fxPreviewTel(t,ms){const o=Object.assign({},t),s=ms/1000,k=prevFx.k;
 function togglePlay(){playing=!playing;if(playing)T0=performance.now()-Tp*1000;$('#play').innerHTML=icon(playing?'pause':'play')}
 document.addEventListener('click',e=>{if(popEl&&!popEl.contains(e.target)&&!e.target.closest('[data-pick],#profBtn,[data-cp]'))closePop();if(popEl&&popEl.classList.contains('cpop')&&popEl.contains(e.target))return;act(e)});
 document.addEventListener('input',e=>{const t=e.target;
+ if(t.id=='gameQ'){const S=$('#side');S.dataset.q=t.value.trim().toLowerCase();const pos=t.selectionStart;renderSide();const n=$('#gameQ');n.focus();n.setSelectionRange(pos,pos);return}
  if(t.id=='scrub'){playing=false;$('#play').innerHTML=icon('play');Tp=t.value/10;return}
  if(t.dataset.man){man[t.dataset.man]=+t.value;const f=BENCH.find(x=>x[0]==t.dataset.man);t.nextElementSibling.textContent=f[5](+t.value);return}
  if(t.type=='range'&&t.nextElementSibling&&t.nextElementSibling.dataset.suf!=null)t.nextElementSibling.textContent=t.value+t.nextElementSibling.dataset.suf;
@@ -1544,12 +1654,38 @@ async function kiosk(){
  const prof=i=>kc&&i>=0&&i<kc.Profiles.length?kc.Profiles[i]:null;
  const deflt=()=>kc&&(kc.Profiles.find(p=>/^default/i.test(p.Game))||kc.Profiles[0]);
  function skin(p){const d=(p||deflt()||{Dash:theme('#ff3b30')}).Dash;host.style.background=d.bg;host.style.color=d.text;host.style.fontFamily=FONTS[d.font]||FONTS['Saira Condensed'];host.style.setProperty('--acc',d.accent);host.style.setProperty('--wp',d.panel);host.style.setProperty('--sp',(kc&&+kc.AmbientSpeed)||1);return d}
- function standby(p,g){const d=skin(p),nm=gameName(g);
-  host.innerHTML=`<div class="sb"><div class="sb-bg"><i></i><i></i><i></i><i></i><i></i></div><div class="sb-grid"></div>
-   <div class="sb-game">${d.logo?`<img class="sb-logo" src="${esc(d.logo)}" alt="${esc(nm)}">`:`<div class="sb-ico">${gameGlyph(g)}</div><b>${esc(nm||'Cluster Studio')}</b>`}</div>
-   <div class="sb-clock"><b class="clk"></b><span class="dte"></span></div><div class="sb-line"></div></div>`;
+ // ---- standby: a canvas backdrop (so the LED ring can copy its edges), clock, game name or logo ----
+ let sbStep=null,sbSend=0,sbLast=0;
+ function standby(p,g){const d=skin(p),nm=gameName(g),o=Object.assign({style:'lava',clock:true,h24:false,date:true,name:true,speed:1},d.standby||{});
+  host.innerHTML=`<div class="sb"><canvas class="sb-cv${o.style=='synth'?' sharp':''}" width="384" height="96"></canvas>
+   ${o.name?`<div class="sb-game">${d.logo?`<img class="sb-logo" src="${esc(d.logo)}" alt="${esc(nm)}">`:`<div class="sb-ico">${gameGlyph(g)}</div><b>${esc(nm||'Cluster Studio')}</b>`}</div>`:''}
+   ${o.clock?`<div class="sb-clock"><b class="clk"></b>${o.date?'<span class="dte"></span>':''}</div>`:''}</div>`;
+  if(o.style=='logo'&&d.logo){const g2=host.querySelector('.sb-game');if(g2){g2.style.left='50%';g2.style.transform='translate(-50%,-50%)';g2.style.alignItems='center'}const ck=host.querySelector('.sb-clock');if(ck)ck.style.display='none'}
+  const cv=host.querySelector('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});sbStep=standbyFX(cx,o.style,rgb(d.accent),rgb(d.bg),o.speed*((kc&&+kc.AmbientSpeed)||1));
   const c=host.querySelector('.clk'),dt=host.querySelector('.dte');
-  up=()=>{const n=new Date();c.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});dt.textContent=n.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}}
+  up=()=>{const n=new Date();if(c)c.textContent=n.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:!o.h24});if(dt)dt.textContent=n.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})}}
+ // backdrop styles drawn on a small canvas; the ring copies the colours along its edges
+ function standbyFX(cx,style,A,BG,sp){const W=384,H=96,img=cx.createImageData(W,H),D=img.data,lift=c=>c.map(v=>Math.min(255,v*.55+150)),A2=lift(A);
+  const blobs=[[.15,.5,.33,.21,.9],[.45,.3,.27,.37,.8],[.7,.6,.19,.29,.7],[.3,.8,.23,.17,.6],[.85,.25,.31,.23,.75]];
+  return now=>{const t=now/1000*sp;
+   if(style=='minimal'){cx.fillStyle=`rgb(${BG})`;cx.fillRect(0,0,W,H);return}
+   if(style=='synth'){cx.fillStyle='#05010d';cx.fillRect(0,0,W,H);const hz=H*.55;
+    const sg=cx.createLinearGradient(0,hz-40,0,hz);sg.addColorStop(0,`rgb(${A2})`);sg.addColorStop(1,`rgb(${A})`);cx.fillStyle=sg;cx.beginPath();cx.arc(W/2,hz,34,Math.PI,0);cx.fill();
+    cx.fillStyle='#05010d';for(let k=0;k<5;k++)cx.fillRect(W/2-36,hz-4-k*6,72,1.5+k*.4);
+    cx.strokeStyle=`rgba(${A},.9)`;cx.lineWidth=1;for(let i=-12;i<=12;i++){cx.beginPath();cx.moveTo(W/2+i*4,hz);cx.lineTo(W/2+i*40,H);cx.stroke()}
+    for(let k=0;k<8;k++){const z=((k+(t*.6)%1)/8),y=hz+(H-hz)*z*z;cx.globalAlpha=z;cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke()}cx.globalAlpha=1;return}
+   let i=0;
+   for(let y=0;y<H;y++)for(let x=0;x<W;x++,i+=4){let f=0;
+    if(style=='aurora'){const u=x/W,v=y/H;f=Math.max(0,Math.sin(u*7+t*.5+Math.sin(v*3+t*.3)*1.6)*.5+.5-Math.abs(v-.45-.25*Math.sin(u*4+t*.2)))*1.4}
+    else if(style=='logo'){const dx=(x-W/2)/W,dy=(y-H/2)/H;f=(0.55+0.25*Math.sin(t*.8))/(1+30*(dx*dx+dy*dy*.6))}
+    else{for(const b of blobs){const bx=(b[0]+.35*Math.sin(t*b[2]+b[4]*7))*W,by=(b[1]+.35*Math.cos(t*b[3]+b[4]*3))*H,dx=x-bx,dy=(y-by)*2.2;f+=b[4]*900/(dx*dx+dy*dy+60)}}
+    const k=Math.max(0,Math.min(1,(f-.35)*1.6)),h=Math.max(0,Math.min(1,(f-1.1)*1.2));
+    D[i]=BG[0]+(A[0]-BG[0])*k+(A2[0]-A[0])*h;D[i+1]=BG[1]+(A[1]-BG[1])*k+(A2[1]-A[1])*h;D[i+2]=BG[2]+(A[2]-BG[2])*k+(A2[2]-A[2])*h;D[i+3]=255}
+   cx.putImageData(img,0,0)}}
+ // edge colours in ring order (top L→R, right T→B, bottom R→L, left B→T); dark areas switch the LEDs off
+ function edgeColours(cx){const W=cx.canvas.width,H=cx.canvas.height,d=cx.getImageData(0,0,W,H).data,pt=(x,y)=>{x=Math.max(0,Math.min(W-1,x|0));y=Math.max(0,Math.min(H-1,y|0));const i=(y*W+x)*4;return[d[i],d[i+1],d[i+2]]};
+  const out=[];for(let i=0;i<60;i++){let c;if(i<24)c=pt((i+.5)/24*W,2);else if(i<30)c=pt(W-3,((i-24)+.5)/6*H);else if(i<54)c=pt(W-((i-30)+.5)/24*W,H-3);else c=pt(2,H-((i-54)+.5)/6*H);
+   const l=(c[0]*.3+c[1]*.59+c[2]*.11)/255,k=Math.max(0,Math.min(1,(l-.08)/.22));out.push(c.map(v=>Math.round(v*k)))}return out}
  function hold(p,g){skin(p);
   host.innerHTML=`<div class="hs"><div class="sb-bg dim"><i></i><i></i><i></i><i></i><i></i></div>
    <div class="hs-l"><div class="sb-ico">${gameGlyph(g)}</div><b>${esc(gameName(g)||'Game')}</b><span class="hs-ses"></span></div>
@@ -1567,17 +1703,23 @@ async function kiosk(){
   combat:'<path d="M16 84 L16 54 L58 50 L76 26 L196 24 L214 48 L292 52 Q306 54 306 70 L306 88 Z" fill="var(--acc)" stroke="#fff" stroke-width="2.5" stroke-opacity=".6"/><path d="M88 30 L188 28 L200 48 L80 50 Z" fill="#000" opacity=".55"/><path d="M306 64 l18 -6 -6 10 18 4 -18 4 6 10 -18 -6" fill="#fff" opacity=".85"/><path d="M128 24 L134 8 L140 24 M168 24 L174 8 L180 24" stroke="#fff" stroke-width="4"/>'};
  function loader(p,g,kind){skin(p);const k=gameGlyph(g).includes('M6 46')?'rally':/wreck|combat|derby|beamng/i.test(g)||/combat|wreck/i.test(p&&p.Game||'')?'combat':'coupe';
   const meta=`<div class="ld-meta"><b>${esc(gameName(g)||'')}</b><span class="ld-trk"></span></div><div class="ld-st">Loading</div>`;
-  if(kind=='streaks'){host.innerHTML=`<div class="ls">${Array.from({length:46},(_,i)=>`<i style="--a:${(i*137.5)%360}deg;--d:${-(i*.083).toFixed(2)}s;--l:${180+(i*53)%260}px"></i>`).join('')}<div class="ls-c"></div></div>${meta}`}
+  if(kind=='streaks'){host.innerHTML=`<div class="kw">${Array.from({length:46},(_,i)=>`<i style="--a:${(i*137.5)%360}deg;--d:${-(i*.083).toFixed(2)}s;--l:${180+(i*53)%260}px"></i>`).join('')}<div class="kw-c"></div></div>${meta}`}
   else host.innerHTML=`<div class="ldb">${LAVA_DIM}<div class="lb-lines">${Array.from({length:14},(_,i)=>`<i style="top:${30+(i*29)%300}px;--d:${-(i*.17).toFixed(2)}s;--w:${120+(i*67)%260}px"></i>`).join('')}</div>
    <div class="lb-car lb-${k}"><svg viewBox="0 0 340 120">${CARS[k]}<g class="wh" style="transform-origin:86px 88px"><circle cx="86" cy="88" r="20" fill="#111" stroke="#fff" stroke-width="3"/><path d="M86 70v36M68 88h36" stroke="#fff" stroke-width="3"/></g><g class="wh" style="transform-origin:254px 88px"><circle cx="254" cy="88" r="20" fill="#111" stroke="#fff" stroke-width="3"/><path d="M254 70v36M236 88h36" stroke="#fff" stroke-width="3"/></g></svg>${k=='rally'?'<div class="lb-dust"><i></i><i></i><i></i></div>':k=='combat'?'<div class="lb-spark"><i></i><i></i><i></i><i></i></div>':''}</div>
    <div class="lb-road"></div></div>${meta}`;
   const trk=host.querySelector('.ld-trk');up=t=>{trk.textContent=[t._Track,t._Car].filter(Boolean).join(' · ')}}
  function dash(p,pg){up=buildDash(host,p,false,pg);host.appendChild(ktoast)}
- function intro(now){introT=now;host.classList.remove('ignite');void host.offsetWidth;
-  [...host.querySelectorAll('.w')].forEach(w=>w.style.setProperty('--d',(450+parseFloat(w.style.left||0)/1920*650|0)+'ms'));
-  host.classList.add('ignite');const l=document.createElement('div');l.className='kign';host.appendChild(l);setTimeout(()=>{host.classList.remove('ignite');l.remove()},2600)}
+ const KI=$('#kiosk'),animOf=p=>Object.assign({intro:'ignite',outro:'fade'},p&&p.Dash.anim||{});
+ function intro(now,p){const a=animOf(p).intro;introT=a=='none'?-1e9:now;KI.className='';host.classList.remove('ignite');void host.offsetWidth;
+  [...host.querySelectorAll('.w')].forEach(w=>w.style.setProperty('--d',((a=='sweep'?150:450)+parseFloat(w.style.left||0)/1920*650|0)+'ms'));
+  if(a=='ignite'){host.classList.add('ignite');const l=document.createElement('div');l.className='kign';host.appendChild(l);setTimeout(()=>{host.classList.remove('ignite');l.remove()},2600)}
+  else if(a!='none'){KI.classList.add('in-'+a);setTimeout(()=>KI.classList.remove('in-'+a),1800)}}
+ // shutdown: played on the dash before the next screen; returns how long to wait
+ function outro(p){const a=animOf(p).outro;if(a=='none')return 0;
+  [...host.querySelectorAll('.w')].forEach(w=>w.style.setProperty('--o',((1920-parseFloat(w.style.left||0))/1920*350|0)+'ms'));
+  KI.className='out-'+a;return a=='poweroff'?850:a=='sweep'?1100:950}
  const LAVA_DIM='<div class="sb-bg dim"><i></i><i></i><i></i><i></i><i></i></div>';
- let mode='',manual=false,lastPg=null;
+ let mode='',manual=false,lastPg=null,outroUntil=0,lastPi=-1;
  await load();
  let ktT=0,kAsleep=false;const ksl=document.createElement('div');ksl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:99';document.body.appendChild(ksl);const ktoast=document.createElement('div');ktoast.className='ktoast';ktoast.style.opacity=0;
  (function loop(now){
@@ -1588,20 +1730,23 @@ async function kiosk(){
   const btw=p&&p.Dash.between||'hold';if(phase=='menu'&&btw=='dash'&&lastPhase=='drive'&&snap._Hold=='between'&&!snap._Forced)phase='drive';
   const pages=p?p.Dash.pages.length:1;
   // page: one set to "Show in" this session type, unless you've changed page by hand since the session type last changed
-  if((snap._Mode||'')!=mode){mode=snap._Mode||'';manual=false}if(lastPg!=null&&snap._Page!=lastPg)manual=true;lastPg=snap._Page;
-  const ai=p&&mode&&!manual?p.Dash.pages.findIndex(x=>x.auto==mode):-1;
+  const mk=(snap._Mode||'')+'/'+(snap._Sub||'')+'/'+(snap._Car||'');if(mk!=mode){mode=mk;manual=false}if(lastPg!=null&&snap._Page!=lastPg)manual=true;lastPg=snap._Page;
+  const ai=p&&!manual&&!snap._Sim?autoPage(p,snap):-1;
   const pgi=phase=='drive'?(ai>=0?ai:(((snap._Page||0)%pages)+pages)%pages):0;
   const g=phase=='idle'?(snap._Forced?(p&&p.Game.split('|')[1])||'':snap._Selected):snap._OpenGame||(p&&p.Game.split('|')[1])||'';
   const key=phase+':'+pi+':'+pgi+':'+g;
-  if(key!=shown){const pageOnly=shown.startsWith('drive:'+pi+':')&&phase=='drive';shown=key;
-   if(phase=='idle')standby(p,g);else if(phase=='menu'){if(btw=='driveby'||btw=='streaks')loader(p,g,btw);else hold(p,g)}else{dash(p,pgi);if(pageOnly){ktoast.textContent=p.Dash.pages[pgi].name;ktT=now}else if(lastPhase&&lastPhase!='drive'&&!snap._Sim)intro(now)}
+  if(outroUntil){if(now<outroUntil){requestAnimationFrame(loop);return}outroUntil=0;KI.className='';shown=''}
+  if(key!=shown&&shown.startsWith('drive:')&&phase!='drive'&&!snap._Sim&&!snap._Forced&&up){const ms=outro(prof(lastPi));if(ms){outroUntil=now+ms;shown=key+'#';requestAnimationFrame(loop);return}}
+  if(key!=shown){const pageOnly=shown.startsWith('drive:'+pi+':')&&phase=='drive';const wasDrive=shown.startsWith('drive:');shown=key;lastPi=pi;sbStep=null;
+   if(phase=='idle'){standby(p,g);if(wasDrive||lastPhase=='menu'){KI.className='in-std';setTimeout(()=>KI.classList.remove('in-std'),1300)}}else if(phase=='menu'){if(btw=='driveby'||btw=='streaks')loader(p,g,btw);else hold(p,g)}else{dash(p,pgi);if(pageOnly){ktoast.textContent=p.Dash.pages[pgi].name;ktT=now}else if(lastPhase&&lastPhase!='drive'&&!snap._Sim)intro(now,p)}
    lastPhase=phase}
-  if(introSeq==null)introSeq=snap._Intro;else if(snap._Intro!=null&&snap._Intro!=introSeq){introSeq=snap._Intro;if(phase=='drive'){dash(p,pgi);intro(now)}}
+  if(introSeq==null)introSeq=snap._Intro;else if(snap._Intro!=null&&snap._Intro!=introSeq){introSeq=snap._Intro;if(phase=='drive'){dash(p,pgi);intro(now,p)}}
   ktoast.style.opacity=now-ktT<1100?1:0;
   const want2=snap._ScreenTest||'';if(want2!=tst){tst=want2;kt.innerHTML=testPattern(tst)}
   const sm=kc&&+kc.ScreenSleepMinutes||0,asleep=phase=='idle'&&!snap._Forced&&sm>0&&(snap._IdleSec||0)>=sm*60;if(asleep!=kAsleep){kAsleep=asleep;ksl.style.opacity=asleep?1:0}
   // startup: needles and bars sweep up and back while the widgets arrive
   let t=snap;const it=(now-introT)/1000;if(phase=='drive'&&it<1.9&&it>.45){const k=Math.sin(Math.PI*Math.min(1,(it-.45)/1.3));t=Object.assign({},snap,{_RpmPct:k*100,[P+'Rpms']:k*(Number(snap[P+'MaxRpm'])||8000),_Shift:false})}
+  if(sbStep&&now-sbLast>33){sbLast=now;sbStep(now)}if(sbStep){if(now-sbSend>100&&kc&&(kc.IdleMode||'ambient')=='ambient'&&!kAsleep){sbSend=now;try{fetch('/api/ambient',{method:'POST',body:JSON.stringify(edgeColours(host.querySelector('canvas').getContext('2d')))}).catch(()=>{})}catch(e){}}}
   up&&up(t,Math.floor(now*(kc?kc.FlashHz:8)*2/1000)%2==0);requestAnimationFrame(loop)})(performance.now());
 }
 

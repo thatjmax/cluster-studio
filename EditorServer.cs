@@ -13,6 +13,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -302,6 +303,28 @@ namespace LianLiRing
                         Json(ns, js.Serialize(_p.LogTail(40)));
                     else if (method == "GET" && path == "/api/status")
                         Json(ns, js.Serialize(Status()));
+                    else if (method == "POST" && path == "/api/ambient")
+                    {
+                        // the cluster's standby screen: colours along its edges, in ring order, for the LED ring to copy
+                        if (js.DeserializeObject(body) is object[] arr && arr.Length == 60)
+                        {
+                            var leds = new int[60][];
+                            for (int i = 0; i < 60; i++)
+                            {
+                                var px = arr[i] as object[];
+                                leds[i] = new int[3];
+                                if (px != null) for (int j = 0; j < 3 && j < px.Length; j++) leds[i][j] = Math.Max(0, Math.Min(255, Convert.ToInt32(px[j])));
+                            }
+                            _p.AmbientFrame = leds; _p.AmbientTick = Environment.TickCount;
+                        }
+                        Json(ns, "{\"ok\":true}");
+                    }
+                    else if (method == "GET" && path == "/api/logo")
+                    {
+                        // finds a game's logo on Steam (fetched on this PC for your own display; nothing is bundled with the app)
+                        string term = Uri.UnescapeDataString(((query ?? "").Split('&').FirstOrDefault(q => q.StartsWith("term=")) ?? "term=").Substring(5)).Replace('+', ' ');
+                        Json(ns, FindLogo(term));
+                    }
                     else if (method == "POST" && path == "/api/ringraw")
                     {
                         if (js.DeserializeObject(body) is object[] arr && arr.Length == 60)
@@ -387,7 +410,7 @@ namespace LianLiRing
             double udpAge = _p.UdpLast == DateTime.MinValue ? -1 : (DateTime.Now - _p.UdpLast).TotalSeconds;
             return new
             {
-                version = "6.21",
+                version = "6.22",
                 ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
                 screens,
                 dashOpen,
@@ -424,6 +447,40 @@ namespace LianLiRing
         }
 
         // "127.0.0.1:34568", "localhost", "http://[::1]:34568" ... ("null" = sandboxed or file page: not allowed to write)
+        string FindLogo(string term)
+        {
+            var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                using (var wc = new WebClient())
+                {
+                    wc.Headers.Add("User-Agent", "ClusterStudio");
+                    string res = wc.DownloadString("https://store.steampowered.com/api/storesearch/?cc=us&l=english&term=" + Uri.EscapeDataString(term ?? ""));
+                    var found = js.DeserializeObject(res) as Dictionary<string, object>;
+                    var items = found != null && found.TryGetValue("items", out var it) ? it as object[] : null;
+                    if (items == null || items.Length == 0) return "{\"error\":\"No match on Steam for that name.\"}";
+                    var first = items[0] as Dictionary<string, object>;
+                    string id = Convert.ToString(first["id"], CultureInfo.InvariantCulture), name = Convert.ToString(first["name"], CultureInfo.InvariantCulture);
+                    foreach (var url in new[] { "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + id + "/logo.png",
+                                                "https://cdn.cloudflare.steamstatic.com/steam/apps/" + id + "/logo.png",
+                                                "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/" + id + "/header.jpg" })
+                    {
+                        try
+                        {
+                            byte[] img = wc.DownloadData(url);
+                            if (img.Length < 500) continue;
+                            string mime = url.EndsWith(".png") ? "image/png" : "image/jpeg";
+                            return js.Serialize(new { name, image = "data:" + mime + ";base64," + Convert.ToBase64String(img), transparent = url.EndsWith("logo.png") });
+                        }
+                        catch { }
+                    }
+                    return "{\"error\":\"Found the game but not its logo.\"}";
+                }
+            }
+            catch (Exception e) { return js.Serialize(new { error = "Couldn't reach Steam: " + e.Message }); }
+        }
+
         static bool IsLoopback(string v)
         {
             v = v.Trim().ToLowerInvariant();
