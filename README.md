@@ -16,4 +16,6 @@ After that, updates install from inside Cluster Studio (Devices → Check for up
 - `libusb/` – libusb 1.0 (LGPL-2.1), x86 and x64
 
 ## Releasing
+Before releasing a plugin change, check it against a real SimHub install (CI builds against stand-ins in `ci/stubs`, which only prove it compiles): build `ci/verify/Verify.cs`, put it next to SimHub's `SimHub.Plugins.dll` and `GameReaderCommon.dll` with the built `LianLiRing.dll`, and run `Verify.exe LianLiRing.dll <that folder>`. It must print `VERIFY OK` (it runs the plugin's update loop for real).
+
 Bump `$version` in `install.ps1` and push to `main`. The Release workflow builds the plugin, packages the zip and publishes `v<version>` with `LianLiRing.dll` and `editor.html` attached; those two files are what in-app updates download.

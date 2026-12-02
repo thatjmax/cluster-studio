@@ -200,7 +200,20 @@ namespace LianLiRing
         internal string CurrentGame => _lastGame ?? "";
         internal IEnumerable<string> CustomKeys => _custom.Keys.Concat(_customText.Keys).Distinct(StringComparer.OrdinalIgnoreCase);
 
+        // SimHub calls this ~60 times a second. Anything that throws here would freeze the ring, the cluster and the studio's
+        // live data, so failures are caught and written to the log (once every 30 s) instead.
+        int _lastErrLog = -100000; string _lastErr;
         public void DataUpdate(PluginManager pm, ref GameData data)
+        {
+            try { DataUpdateCore(pm, data); }
+            catch (Exception e)
+            {
+                string m = e.GetType().Name + ": " + e.Message;
+                if (m != _lastErr || Environment.TickCount - _lastErrLog > 30000) { _lastErr = m; _lastErrLog = Environment.TickCount; Log("Update error: " + e); }
+            }
+        }
+
+        void DataUpdateCore(PluginManager pm, GameData data)
         {
             if (Environment.TickCount - _lastCfgCheck > 2000) { _lastCfgCheck = Environment.TickCount; LoadConfig(false); }
 
