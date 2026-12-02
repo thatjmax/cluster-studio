@@ -15,8 +15,9 @@ if (-not $Elevated) {
 }
 
 Get-Process ClusterStudio -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process msedge, chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Cluster Dash' } | Stop-Process -Force -ErrorAction SilentlyContinue
 Get-Process SimHubWPF -ErrorAction SilentlyContinue | ForEach-Object { [void]$_.CloseMainWindow(); if (-not $_.WaitForExit(15000)) { $_ | Stop-Process -Force } }
-Remove-Item "$simhub\LianLiRing.dll", "$simhub\LianLiRing.log" -Force -ErrorAction SilentlyContinue
+Remove-Item "$simhub\LianLiRing.dll", "$simhub\LianLiRing.dll.old", "$simhub\LianLiRing.dll.new", "$simhub\LianLiRing.log" -Force -ErrorAction SilentlyContinue
 if ($Keep -ne 'yes') { Remove-Item "$simhub\LianLiRing.json" -Force -ErrorAction SilentlyContinue }
 foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) { Remove-Item (Join-Path $folder 'Cluster Studio.lnk') -Force -ErrorAction SilentlyContinue }
 Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ClusterStudio' -Recurse -Force -ErrorAction SilentlyContinue

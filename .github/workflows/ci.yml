@@ -16,15 +16,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build SimHub stand-ins (compile check only)
         run: dotnet build ci/stubs/SimHub.Plugins/SimHub.Plugins.csproj -c Release -o ci/stubs/out --nologo
+      # The stand-ins match SimHub's real API member for member (SimHub's DLLs aren't strong-named, so the plugin binds
+      # to the installed ones at runtime). The release ships this DLL ready-built: nothing is compiled on the PC.
       - name: Build plugin
-        run: dotnet build LianLiRing.csproj -c Release "-p:SimHubDir=${{ github.workspace }}\ci\stubs\out" --nologo
-      - name: Build app
-        run: dotnet build app/ClusterStudio.csproj -c Release --nologo -o app-out
-      # the release ships the app ready-built, so installing never compiles a program on the PC (antivirus blocks that)
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path install.ps1 -Pattern "^\`$version = '([0-9.]+)'").Matches[0].Groups[1].Value
+          dotnet build LianLiRing.csproj -c Release "-p:SimHubDir=${{ github.workspace }}\ci\stubs\out" "-p:Version=$v.0" --nologo
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
-          name: app
-          path: app-out/
+          name: plugin
+          path: bin/Release/net48/LianLiRing.dll
 
   frontend:
     runs-on: ubuntu-latest
@@ -58,20 +61,21 @@ jobs:
       - uses: actions/download-artifact@v4
         if: steps.chk.outputs.exists == 'false'
         with:
-          name: app
-          path: prebuilt-app
+          name: plugin
+          path: prebuilt-plugin
       - name: Package
         if: steps.chk.outputs.exists == 'false'
         run: |
           mkdir -p out/ClusterStudio
-          rsync -a --exclude .git --exclude .github --exclude out --exclude studio --exclude ci --exclude prebuilt-app ./ out/ClusterStudio/
-          test -f prebuilt-app/ClusterStudio.exe || { echo "Prebuilt app missing"; exit 1; }
-          mkdir -p out/ClusterStudio/prebuilt/app && cp -r prebuilt-app/. out/ClusterStudio/prebuilt/app/
+          rsync -a --exclude .git --exclude .github --exclude out --exclude studio --exclude ci --exclude prebuilt-plugin --exclude app --exclude update.ps1 --exclude loading.html ./ out/ClusterStudio/
+          test -f prebuilt-plugin/LianLiRing.dll || { echo "Prebuilt plugin missing"; exit 1; }
+          mkdir -p out/ClusterStudio/prebuilt && cp prebuilt-plugin/LianLiRing.dll out/ClusterStudio/prebuilt/
+          cp prebuilt-plugin/LianLiRing.dll editor.html out/
           cd out && zip -qr "ClusterStudio-${{ steps.v.outputs.version }}.zip" ClusterStudio
       - name: Publish
         if: steps.chk.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.v.outputs.version }}" "out/ClusterStudio-${{ steps.v.outputs.version }}.zip" \
+          gh release create "v${{ steps.v.outputs.version }}" "out/ClusterStudio-${{ steps.v.outputs.version }}.zip" out/LianLiRing.dll out/editor.html \
             --title "Cluster Studio ${{ steps.v.outputs.version }}" --generate-notes

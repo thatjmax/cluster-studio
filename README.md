@@ -1,17 +1,19 @@
 # Cluster Studio
 
-SimHub plugin and Windows app for the Lian Li SM088X 8.8" screen: a telemetry cluster on the screen and shift lights on its RGB ring.
+SimHub plugin for the Lian Li SM088X 8.8" screen: a telemetry cluster on the screen and shift lights on its RGB ring.
 
 ## Install
 **Use Releases, not the green Code button.** Download the latest `ClusterStudio-x.y.zip` from [Releases](../../releases), unzip, run `Install-ClusterStudio.bat`.
-After that, Cluster Studio updates itself: it shows **Install update** when a new release is out.
+After that, updates install from inside Cluster Studio (Devices → Check for updates, or the green **Update** button): the plugin downloads them itself, with no installer or admin prompt. The cluster window is a Microsoft Edge kiosk window on the 8.8" screen.
 
 ## Layout
 - `LianLiRingPlugin.cs`, `EditorServer.cs` – SimHub plugin (ring over USB, local web server for the studio and cluster)
-- `app/` – Cluster Studio window (WebView2)
+- `DashWindow.cs` – opens the cluster in Edge and keeps it on the 8.8" screen; `Updater.cs` – in-app updates; `WreckfestFeed.cs` – Wreckfest 2 telemetry
+- `app/` – the old WebView2 app (not shipped since 6.24)
+- `start.html` – what the Cluster Studio shortcut opens: finds SimHub and opens the studio
 - `studio/` – studio and cluster front end; `python studio/build.py` writes `editor.html`
-- `install.ps1` – builds on the PC (needs SimHub installed) and installs; `$version` here is the release version
+- `install.ps1` – first install (copies the ready-built plugin, makes shortcuts); `$version` here is the release version
 - `libusb/` – libusb 1.0 (LGPL-2.1), x86 and x64
 
 ## Releasing
-Bump `$version` in `install.ps1` and push to `main`. The Release workflow packages the zip and publishes `v<version>`.
+Bump `$version` in `install.ps1` and push to `main`. The Release workflow builds the plugin, packages the zip and publishes `v<version>` with `LianLiRing.dll` and `editor.html` attached; those two files are what in-app updates download.

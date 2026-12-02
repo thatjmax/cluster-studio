@@ -39,7 +39,11 @@ namespace LianLiRing
         volatile TcpListener _l, _l6;
         Thread _t;
         volatile bool _run;
-        byte[] _page;
+        byte[] _page, _embedded;
+        internal volatile int LastBeat = -1000000;   // the cluster page checks in every 2 s
+        internal Version PageVersion { get { Updater.PageMeta(_page, out var v, out _); return v; } }
+        internal volatile string PageVer = "";
+        internal void ReloadPage() { _page = Updater.PickPage(_embedded, _p.LogLine); PageVer = Updater.Short(PageVersion); }
         int _port;
         Process _dash;
         DateTime _dashLaunched = DateTime.MinValue;
@@ -49,7 +53,7 @@ namespace LianLiRing
         internal bool DashAlive()
         {
             if ((DateTime.Now - _dashLaunched).TotalSeconds < 20) return true;
-            try { if (_dash != null && !_dash.HasExited) return true; } catch { }
+            try { if (DashWindow.Find() != IntPtr.Zero) return true; } catch { }
             try { return Process.GetProcessesByName("ClusterStudio").Any(p => p.MainWindowTitle == "Cluster Dash"); } catch { return false; }
         }
 
@@ -62,7 +66,9 @@ namespace LianLiRing
             try
             {
                 using (var s = typeof(EditorServer).Assembly.GetManifestResourceStream("editor.html"))
-                using (var ms = new MemoryStream()) { s?.CopyTo(ms); _page = ms.ToArray(); }
+                using (var ms = new MemoryStream()) { s?.CopyTo(ms); _embedded = ms.ToArray(); }
+                Updater.CleanUp();
+                ReloadPage();
                 // If the port is taken (e.g. by a stuck program), use the next free one and tell the app via port.txt
                 int want = port;
                 for (int i = 0; ; i++)
@@ -222,8 +228,19 @@ namespace LianLiRing
                     { Send(ns, 403, "text/plain", Encoding.ASCII.GetBytes("forbidden")); return; }
                     if (method == "GET" && path == "/api/stream") { SendStream(ns, query, js); return; }
 
+                    if (path == "/api/beat") { LastBeat = Environment.TickCount; UserClosedDash = false; Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }
+                    if (path == "/api/dash-closed") { UserClosedDash = true; Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }   // you closed the cluster window
+                    if (method == "GET" && path == "/api/update") { Json(ns, js.Serialize(Updater.Check(PageVersion))); continue; }
+                    if (method == "POST" && path == "/api/update/apply") { Json(ns, js.Serialize(Updater.ApplyLatest(_p.LogLine, ReloadPage))); continue; }
+                    if (method == "POST" && path == "/api/update/file")
+                    {
+                        var f = js.DeserializeObject(body) as Dictionary<string, object>;
+                        byte[] data = null; try { data = Convert.FromBase64String(f?["data"] as string ?? ""); } catch { }
+                        Json(ns, js.Serialize(data == null ? new Dictionary<string, object> { ["ok"] = false, ["message"] = "Couldn't read that file." } : Updater.ApplyFile(f["name"] as string, data, _p.LogLine, ReloadPage)));
+                        continue;
+                    }
                     if (path == "/api/ping") { Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }
-                    if (path == "/api/ping.js") { Send(ns, 200, "application/javascript", Encoding.ASCII.GetBytes("window.csReady&&csReady()")); continue; }
+                    if (path == "/api/ping.js") { Send(ns, 200, "application/javascript", Encoding.ASCII.GetBytes("window.csReady&&csReady(" + _port + ")")); continue; }
                     if (method == "GET" && (path == "/" || path == "/index.html" || path == "/dash"))
                         Send(ns, 200, "text/html; charset=utf-8", _page ?? Encoding.UTF8.GetBytes("editor.html missing from build"));
                     else if (method == "GET" && path == "/api/config")
@@ -289,7 +306,8 @@ namespace LianLiRing
                     else if (method == "POST" && path == "/api/closedash")
                     {
                         UserClosedDash = true;   // stays closed until you open it again or a game starts
-                        try { if (_dash != null && !_dash.HasExited) _dash.Kill(); } catch { }
+                        try { DashWindow.Close(DashWindow.Find()); } catch { }
+                        try { if (_dash != null && !_dash.HasExited && _dash.ProcessName == "ClusterStudio") _dash.Kill(); } catch { }
                         try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }
                         Json(ns, "{\"ok\":true}");
                     }
@@ -405,12 +423,12 @@ namespace LianLiRing
             }
             catch { screens = new object[0]; }
             bool dashOpen = false;
-            try { dashOpen = (_dash != null && !_dash.HasExited) || Process.GetProcessesByName("ClusterStudio").Any(p => p.MainWindowTitle == "Cluster Dash"); } catch { }
+            try { dashOpen = DashWindow.Find() != IntPtr.Zero || Process.GetProcessesByName("ClusterStudio").Any(p => p.MainWindowTitle == "Cluster Dash"); } catch { }
             var c = _p.CurrentConfig;
             double udpAge = _p.UdpLast == DateTime.MinValue ? -1 : (DateTime.Now - _p.UdpLast).TotalSeconds;
             return new
             {
-                version = "6.23",
+                version = Updater.Short(Updater.PluginVersion), page = Updater.Short(PageVersion), staged = Updater.Staged, browser = DashWindow.Browser(),
                 ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
                 screens,
                 dashOpen,
@@ -420,30 +438,39 @@ namespace LianLiRing
             };
         }
 
-        // Opens the cluster full-screen on the 8.8" screen using the Cluster Studio app (ClusterStudio.exe --dash).
+        // Opens the cluster full-screen on the 8.8" screen in an Edge kiosk window (see DashWindow).
         public string LaunchDash()
         {
             try
             {
-                var screens = System.Windows.Forms.Screen.AllScreens;
-                var target = screens.Where(s => s.Bounds.Width >= s.Bounds.Height * 3 || s.Bounds.Height >= s.Bounds.Width * 3).FirstOrDefault()
-                             ?? screens.FirstOrDefault(s => !s.Primary);
+                var target = DashWindow.ClusterScreen();
                 if (target == null) return "No secondary screen found. Is the 8.8\" screen in secondary-screen mode?";
-                string root = Path.Combine(Path.GetDirectoryName(_p.ConfigPath) ?? "", "LianLiRing");
-                // 6.19+: the app lives in its own folder (app\, or app-<time>\ if antivirus had app\ locked)
-                string exe = Path.Combine(root, "app", "ClusterStudio.exe");
-                if (!File.Exists(exe))
-                    exe = (Directory.Exists(root) ? Directory.GetDirectories(root, "app-*").OrderByDescending(d => d).Select(d => Path.Combine(d, "ClusterStudio.exe")).FirstOrDefault(File.Exists) : null)
-                          ?? Path.Combine(root, "ClusterStudio.exe");
-                if (!File.Exists(exe)) return "ClusterStudio.exe not found: re-run Install-ClusterStudio.bat";
-                try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }
-                try { if (_dash != null && !_dash.HasExited) _dash.Kill(); } catch { }
-                _dash = Process.Start(new ProcessStartInfo(exe, "--dash") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
-                _dashLaunched = DateTime.Now;
-                _p.LogLine("Cluster launched on " + target.DeviceName + " " + target.Bounds);
-                return "Cluster opened on the " + target.Bounds.Width + "×" + target.Bounds.Height + " screen.";
+                string browser = DashWindow.Browser();
+                if (browser == null) return "Microsoft Edge wasn't found (it comes with Windows; reinstall it from microsoft.com/edge).";
+                try { DashWindow.Close(DashWindow.Find()); } catch { }
+                try { foreach (var p in Process.GetProcessesByName("ClusterStudio")) if (p.MainWindowTitle == "Cluster Dash") p.Kill(); } catch { }   // the old app, if it's still around
+                string url = "http://127.0.0.1:" + _port + "/dash";
+                _dash = Process.Start(new ProcessStartInfo(browser, DashWindow.AppArgs(url, "dash", target)) { UseShellExecute = false });
+                _dashLaunched = DateTime.Now; LastBeat = Environment.TickCount;
+                _p.LogLine("Cluster launched in " + Path.GetFileName(browser) + " on the screen " + target.Value);
+                return "Cluster opened on the " + (target.Value.Right - target.Value.Left) + "×" + (target.Value.Bottom - target.Value.Top) + " screen.";
             }
             catch (Exception e) { return "Launch failed: " + e.Message; }
+        }
+
+        // keep the window exactly on the 8.8" screen; restart it if the page stopped responding
+        internal void TendDash()
+        {
+            if ((DateTime.Now - _dashLaunched).TotalSeconds < 6) return;
+            var h = DashWindow.Find();
+            if (h == IntPtr.Zero) return;
+            var r = DashWindow.ClusterScreen();
+            if (r != null && DashWindow.Pin(h, r.Value)) _p.LogLine("Cluster window moved onto the 8.8\" screen");
+            if ((DateTime.Now - _dashLaunched).TotalSeconds > 40 && Environment.TickCount - LastBeat > 25000)
+            {
+                _p.LogLine("Cluster page stopped responding: reopening it");
+                DashWindow.Close(h); _dashLaunched = DateTime.MinValue; LastBeat = Environment.TickCount;
+            }
         }
 
         // "127.0.0.1:34568", "localhost", "http://[::1]:34568" ... ("null" = sandboxed or file page: not allowed to write)
@@ -523,7 +550,7 @@ namespace LianLiRing
                         else if (h.StartsWith("Host:", StringComparison.OrdinalIgnoreCase)) host = h.Substring(5).Trim();
                         else if (h.StartsWith("Origin:", StringComparison.OrdinalIgnoreCase)) origin = h.Substring(7).Trim();
                     }
-                    if (contentLength > 8 * 1024 * 1024) return false;
+                    if (contentLength > 48 * 1024 * 1024) return false;
                 }
                 if (len - headerEnd >= contentLength)
                 {

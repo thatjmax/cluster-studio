@@ -53,10 +53,11 @@ BeamNG Lua (in your mod), once per update:
   s:sendto(jsonEncode({health=h, weapon=name, weapon_slot=i, ammo=a, ammo_max=m}), '127.0.0.1', 34567)
 
 UPDATING
-Download the new ClusterStudio zip to your Downloads folder (don't unzip it).
-Cluster Studio shows a green "Install update" button within a few seconds;
-click it and approve the admin prompt. It backs up your setup, installs, and
-reopens. Changes in the studio save to SimHub by themselves.
+Cluster Studio checks GitHub by itself and shows a green "Update to x.y"
+button (also Devices > Check for updates). Click it: the screens update
+straight away. If the plugin changed too, it finishes the next time SimHub
+starts. No installer, no admin prompt. Offline? Devices > Install from file,
+and pick the release zip.
 Backups: Import / export > Backups (one every 10 minutes while editing, and
 before every update).
 

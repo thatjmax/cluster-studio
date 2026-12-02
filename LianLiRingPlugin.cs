@@ -135,7 +135,7 @@ namespace LianLiRing
             new Thread(() => { Thread.Sleep(4000); if (_c.Wf2Port > 0) Wf2Setup = WreckfestFeed.EnsureGameSendsTo(_c.Wf2Port, Log); }) { IsBackground = true }.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
-            Log("Plugin started (v6.23)");
+            Log("Plugin started (v" + Updater.Short(Updater.PluginVersion) + ")");
             DashWanted = true;
             new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
         }
@@ -150,6 +150,7 @@ namespace LianLiRing
                 try
                 {
                     var c = _c;
+                    try { _server.TendDash(); } catch { }
                     if (c != null && c.AutoLaunchDash && DashWanted && !_server.UserClosedDash && !_server.DashAlive())
                     {
                         string msg = _server.LaunchDash();
@@ -320,7 +321,7 @@ namespace LianLiRing
             // ---- telemetry snapshot for the screen + editor (SSE stream) ----
             var snap = new Dictionary<string, object>
             {
-                ["_Running"] = running, ["_Game"] = game, ["_Preview"] = pv != null, ["_Sim"] = sim,
+                ["_Running"] = running, ["_Game"] = game, ["_PageVer"] = _server?.PageVer, ["_Preview"] = pv != null, ["_Sim"] = sim,
                 ["_Profile"] = pIndex, ["_CfgVer"] = CfgVer, ["_RpmPct"] = Math.Round(rpmPct, 2), ["_Shift"] = shift,
                 ["_Matched"] = running ? FindProfile(_c, game)?.Game : null, ["_ScreenTest"] = ScreenTest,
                 ["_Page"] = pv != null ? pv.Page : Page, ["_FxOff"] = FxOff, ["_RingOff"] = RingOff,

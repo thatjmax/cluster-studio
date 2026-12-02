@@ -20,6 +20,9 @@ function gameGlyph(g){const n=String(g||'').toLowerCase();
 const lapT=v=>{v=Number(v);if(!(v>0))return'–';const m=Math.floor(v/60),s=v-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)};
 
 async function kiosk(){
+ // the cluster window is an Edge kiosk window: its title lets the plugin find it, the beat tells it the page is alive
+ document.title='Cluster Dash';const myVer=(document.querySelector('meta[name=cs-version]')||{}).content;setInterval(()=>{if(snap&&snap._PageVer&&myVer&&snap._PageVer!=myVer)location.reload()},5000);setInterval(()=>fetch('/api/beat',{cache:'no-store'}).catch(()=>{}),2000);
+ addEventListener('pagehide',()=>{try{navigator.sendBeacon('/api/dash-closed')}catch(e){}});
  document.body.className='kiosk';const host=$('#kscreen');let kc=null,ver=-1,shown='',up=null,snap={},sub='',es2=null,lastPhase='',introSeq=null,introT=-1e9;
  const kt=$('#ktest');let tst='';const fitK=()=>{const s=Math.min(innerWidth/1920,innerHeight/480),tr=`translate(${(innerWidth-1920*s)/2}px,${(innerHeight-480*s)/2}px) scale(${s})`;host.style.transform=tr;kt.style.transform=tr};addEventListener('resize',fitK);fitK();
  async function load(){try{kc=norm(await(await fetch('/api/activeconfig',{cache:'no-store'})).json())}catch(e){kc=kc||fresh()}shown='';const k=allProps(kc).join(',');if(k!=sub){sub=k;es2&&es2.close();es2=new EventSource('/api/stream?p='+encodeURIComponent(k));es2.onmessage=onMsg;es2.onerror=()=>{}  /* keep showing the last values; the stream reconnects by itself */}}

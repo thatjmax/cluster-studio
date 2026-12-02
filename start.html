@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Cluster Studio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+/* Splash shown instantly by the launcher while SimHub + the plugin start up */
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;background:#0b0d10;color:#eef1f5;font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{height:100%;display:grid;place-items:center;text-align:center;padding:24px;box-sizing:border-box}
+.logo{width:120px;height:44px;border:4px solid #ff3b30;border-radius:12px;margin:0 auto 22px;display:flex;gap:5px;align-items:center;justify-content:center;padding:0 12px}
+.logo i{flex:1;height:18px;border-radius:3px;background:#2a3039;animation:rev 1.6s ease-in-out infinite}
+.logo i:nth-child(1){animation-delay:0s}.logo i:nth-child(2){animation-delay:.1s}.logo i:nth-child(3){animation-delay:.2s}.logo i:nth-child(4){animation-delay:.3s}.logo i:nth-child(5){animation-delay:.4s}.logo i:nth-child(6){animation-delay:.5s}
+@keyframes rev{0%,100%{background:#2a3039}40%{background:#30d158}60%{background:#ffb21e}}
+h1{font-size:24px;margin:0 0 6px}#st{color:#8b95a4;margin:0}
+#help{display:none;max-width:520px;margin:26px auto 0;text-align:left;background:#14181e;border:1px solid #2f3641;border-radius:12px;padding:16px 20px}
+#help b{color:#fff}#help ol{margin:8px 0 0;padding-left:20px;color:#c3cad4}#help li{margin:6px 0}
+code{background:#000;padding:1px 6px;border-radius:5px;font-size:13px}
+#diag{display:none;max-width:620px;margin:18px auto 0;text-align:left;background:#0f1216;border:1px solid #242a33;border-radius:12px;padding:14px 18px;font-size:13px;color:#8b95a4}
+#diag .row{display:flex;flex-wrap:wrap;gap:6px 16px}#diag .row b{color:#c3cad4;font-weight:600}
+#diag .row b.ok{color:#30d158}#diag .row b.bad{color:#ff6b5e}#diag .note{color:#30d158;margin-top:8px}
+#diag .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+#diag button{background:#1d232b;color:#eef1f5;border:1px solid #2f3641;border-radius:8px;padding:7px 14px;font:600 13px Segoe UI,sans-serif;cursor:pointer}#diag button:hover{background:#262d37}#diag button.pri{background:#ff3b30;border-color:#ff3b30}
+#diag pre{margin:12px 0 0;background:#000;border-radius:8px;padding:10px 12px;font:12px/1.45 Consolas,monospace;color:#9aa5b4;white-space:pre-wrap;max-height:150px;overflow:auto}
+body.dash h1{font-size:30px}body.dash #st{font-size:20px}body.dash #help,body.dash #diag pre,body.dash #diag .btns{display:none!important}body.dash #diag{max-width:none;background:none;border:0;padding:0;text-align:center}body.dash #diag .row{justify-content:center}
+@media(prefers-reduced-motion:reduce){.logo i{animation:none}}
+</style></head><body><main><div>
+<div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<h1>Cluster Studio</h1><p id="st">Connecting to SimHub…</p>
+<div id="help"></div>
+</div></main>
+<script>
+// Opened by the Cluster Studio shortcut. Finds the plugin inside SimHub (port 34568, or the next free one) and opens the studio.
+{
+ const st=document.getElementById('st'),help=document.getElementById('help'),t0=Date.now();let done=false,port=0;
+ window.csReady=p=>{if(done||!p)return;done=true;port=p;st.textContent='Connected. Opening…';location.replace('http://127.0.0.1:'+port+'/')};
+ (function probe(){if(done)return;const sec=Math.round((Date.now()-t0)/1000);
+  for(let p=34568;p<34578;p++){const s=document.createElement('script');s.src='http://127.0.0.1:'+p+'/api/ping.js?t='+Date.now();s.onload=()=>s.remove();s.onerror=()=>s.remove();document.head.appendChild(s)}
+  st.textContent='Waiting for SimHub…'+(sec>4?' '+sec+'s':'');
+  if(sec>=8){help.style.display='block';help.innerHTML='<b>SimHub isn\'t answering yet.</b><ol><li>Start SimHub if it isn\'t running. This page opens the studio by itself as soon as it is.</li><li>If SimHub is open, check that <b>Lian Li Ring Shift Lights</b> is ticked under Settings → Plugins.</li><li>Still stuck? Send the last lines of <code>LianLiRing.log</code> from the SimHub folder.</li></ol>'}
+  setTimeout(probe,1000)})();
+}
+</script></body></html>
