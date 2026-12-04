@@ -40,6 +40,9 @@ namespace LianLiRing
         Thread _t;
         volatile bool _run;
         byte[] _page, _embedded;
+        internal volatile bool HiddenByUser;
+        bool DashScreenConnected() { var c = _p.Cfg; DashWindow.ClusterMonitor(c?.DashScreen, c?.DashWhenMissing, out bool ok); return ok; }
+        internal DashWindow.Monitor ClusterTarget() { var c = _p.Cfg; return DashWindow.ClusterMonitor(c?.DashScreen, c?.DashWhenMissing, out _); }
         internal volatile int LastBeat = -1000000;   // the cluster page checks in every 2 s
         internal bool BeatFresh => Environment.TickCount - LastBeat < 10000;
         internal Version PageVersion { get { Updater.PageMeta(_page, out var v, out _); return v; } }
@@ -241,6 +244,15 @@ namespace LianLiRing
                         Json(ns, js.Serialize(data == null ? new Dictionary<string, object> { ["ok"] = false, ["message"] = "Couldn't read that file." } : Updater.ApplyFile(f["name"] as string, data, _p.LogLine, ReloadPage)));
                         continue;
                     }
+                    if (path.StartsWith("/api/companion/"))
+                    {
+                        // the Cluster Studio app (tray, updates) on port 34600: the studio reaches it through here
+                        string sub = path.Substring("/api/companion".Length);
+                        var allowed = new[] { "/api/_host/info", "/api/_host/status", "/api/_host/update/check", "/api/_host/update/install", "/api/settings" };
+                        if (!allowed.Contains(sub)) { Send(ns, 404, "text/plain", Encoding.ASCII.GetBytes("not found")); continue; }
+                        Json(ns, Companion(method, sub, body));
+                        continue;
+                    }
                     if (path == "/api/ping") { Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }
                     if (path == "/api/ping.js") { Send(ns, 200, "application/javascript", Encoding.ASCII.GetBytes("window.csReady&&csReady(" + _port + ")")); continue; }
                     if (method == "GET" && (path == "/" || path == "/index.html" || path == "/dash"))
@@ -303,8 +315,18 @@ namespace LianLiRing
                         _p.SimTelTick = Environment.TickCount;
                         Json(ns, "{\"ok\":true}");
                     }
+                    else if (method == "POST" && (path == "/api/dash/hide" || path == "/api/dash/show"))
+                    {
+                        // hide or show the cluster window by hand (tray / studio); hidden stays hidden until you show it again
+                        bool show = path.EndsWith("show");
+                        HiddenByUser = !show;
+                        string m;
+                        if (show) { UserClosedDash = false; _p.DashWanted = true; m = DashAlive() ? "Cluster window is showing." : LaunchDash(); }
+                        else { try { DashWindow.KillAll(); } catch { } m = "Cluster window hidden."; _p.LogLine("Cluster window hidden by you"); }
+                        Json(ns, js.Serialize(new { ok = true, message = m, hidden = HiddenByUser }));
+                    }
                     else if (method == "POST" && path == "/api/launch")
-                    { UserClosedDash = false; Json(ns, js.Serialize(new { message = LaunchDash() })); }
+                    { UserClosedDash = false; HiddenByUser = false; Json(ns, js.Serialize(new { message = LaunchDash() })); }
                     else if (method == "POST" && path == "/api/closedash")
                     {
                         UserClosedDash = true;   // stays closed until you open it again or a game starts
@@ -415,12 +437,13 @@ namespace LianLiRing
             object[] screens;
             try
             {
-                screens = System.Windows.Forms.Screen.AllScreens.Select(s => (object)new
+                var target = ClusterTarget();
+                screens = DashWindow.Monitors().Select(s => (object)new
                 {
-                    name = s.DeviceName.Replace(@"\\.\", ""),
-                    width = s.Bounds.Width, height = s.Bounds.Height, x = s.Bounds.X, y = s.Bounds.Y,
+                    name = s.Device, model = s.Name, key = s.Key,
+                    width = s.W, height = s.H, x = s.Rect.Left, y = s.Rect.Top,
                     primary = s.Primary,
-                    cluster = s.Bounds.Width >= s.Bounds.Height * 3 || s.Bounds.Height >= s.Bounds.Width * 3
+                    cluster = target != null && target.Key == s.Key && target.Rect.Left == s.Rect.Left && target.Rect.Top == s.Rect.Top
                 }).ToArray();
             }
             catch { screens = new object[0]; }
@@ -430,14 +453,31 @@ namespace LianLiRing
             double udpAge = _p.UdpLast == DateTime.MinValue ? -1 : (DateTime.Now - _p.UdpLast).TotalSeconds;
             return new
             {
-                version = Updater.Short(Updater.PluginVersion), page = Updater.Short(PageVersion), staged = Updater.Staged, browser = DashWindow.Browser(),
+                version = Updater.Short(Updater.PluginVersion), fullVersion = Updater.PluginVersion.ToString(), page = Updater.Short(PageVersion), staged = Updater.Staged, browser = DashWindow.Browser(),
                 ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
                 screens,
-                dashOpen, dashSeen = LastBeat == -1000000 ? -1 : (int)((Environment.TickCount - LastBeat) / 1000),
+                dashOpen, dashHidden = HiddenByUser, dashScreen = new { choice = _p.Cfg?.DashScreen ?? "auto", whenMissing = _p.Cfg?.DashWhenMissing ?? "hide", connected = DashScreenConnected() }, dashSeen = LastBeat == -1000000 ? -1 : (int)((Environment.TickCount - LastBeat) / 1000),
                 game = _p.CurrentGame,
                 udp = new { port = c.CustomUdpPort, packets = Interlocked.Read(ref _p.UdpPackets), secondsAgo = Math.Round(udpAge, 1), keys = _p.CustomKeys.ToArray() },
                 config = _p.ConfigPath
             };
+        }
+
+        static string Companion(string method, string sub, string body)
+        {
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:34600" + sub);
+                req.Method = method; req.Timeout = 20000; req.Headers["X-Installer"] = "control"; req.Proxy = null;
+                if (method == "POST")
+                {
+                    var b = Encoding.UTF8.GetBytes(string.IsNullOrEmpty(body) ? "{}" : body);
+                    req.ContentType = "application/json"; req.ContentLength = b.Length;
+                    using (var rs = req.GetRequestStream()) rs.Write(b, 0, b.Length);
+                }
+                using (var resp = (HttpWebResponse)req.GetResponse()) using (var sr = new StreamReader(resp.GetResponseStream())) return sr.ReadToEnd();
+            }
+            catch { return "{\"missing\":true}"; }   // the app isn't installed or running
         }
 
         // Opens the cluster full-screen on the 8.8" screen in an Edge kiosk window (see DashWindow).
@@ -445,8 +485,9 @@ namespace LianLiRing
         {
             try
             {
-                var target = DashWindow.ClusterScreen();
-                if (target == null) return "No secondary screen found. Is the 8.8\" screen in secondary-screen mode?";
+                var mon = ClusterTarget();
+                if (mon == null) return "The cluster screen isn't connected, so the cluster window stays hidden (Devices → Cluster screen to change this).";
+                DashWindow.RECT? target = mon.Rect;
                 string browser = DashWindow.Browser();
                 if (browser == null) return "Microsoft Edge wasn't found (it comes with Windows; reinstall it from microsoft.com/edge).";
                 // start clean: one cluster browser, one window (stray windows would also use up the browser's connections to SimHub)
@@ -456,7 +497,7 @@ namespace LianLiRing
                 _dash = Process.Start(new ProcessStartInfo(browser, DashWindow.AppArgs(url, "dash", target)) { UseShellExecute = false });
                 _dashLaunched = DateTime.Now;
                 _p.LogLine("Cluster launched in " + Path.GetFileName(browser) + " on the screen " + target.Value);
-                return "Cluster opened on the " + (target.Value.Right - target.Value.Left) + "×" + (target.Value.Bottom - target.Value.Top) + " screen.";
+                return "Cluster opened on " + (mon.Name ?? mon.Device) + " (" + mon.W + "×" + mon.H + ").";
             }
             catch (Exception e) { return "Launch failed: " + e.Message; }
         }
@@ -467,11 +508,18 @@ namespace LianLiRing
             if ((DateTime.Now - _dashLaunched).TotalSeconds < 6) return;
             var all = DashWindow.FindAll();
             if (all.Count == 0) return;
+            var mon = ClusterTarget();
+            if (HiddenByUser || mon == null)
+            {
+                // hidden by you, or its screen was unplugged: don't leave a full-screen window on another monitor
+                DashWindow.KillAll();
+                _p.LogLine(HiddenByUser ? "Cluster window hidden" : "Cluster screen disconnected: cluster window hidden until it's back");
+                return;
+            }
             var h = all[0];
             for (int i = 1; i < all.Count; i++) DashWindow.Close(all[i]);   // only ever one cluster window
             if (all.Count > 1) _p.LogLine("Closed " + (all.Count - 1) + " extra cluster window(s)");
-            var r = DashWindow.ClusterScreen();
-            if (r != null && DashWindow.Pin(h, r.Value)) _p.LogLine("Cluster window moved onto the 8.8\" screen");
+            if (DashWindow.Pin(h, mon.Rect)) _p.LogLine("Cluster window moved onto the 8.8\" screen");
             if ((DateTime.Now - _dashLaunched).TotalSeconds > 40 && Environment.TickCount - LastBeat > 25000)
             {
                 _p.LogLine("Cluster page stopped responding: reopening it");

@@ -4,7 +4,7 @@
     <AssemblyName>LianLiRing</AssemblyName>
     <OutputType>Library</OutputType>
     <LangVersion>latest</LangVersion>
-    <Version>6.26.0</Version>
+    <Version>6.27.0</Version>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <DefaultItemExcludes>$(DefaultItemExcludes);app\**;libusb\**;ci\**;studio\**</DefaultItemExcludes>
     <SimHubDir Condition="'$(SimHubDir)' == ''">C:\Program Files (x86)\SimHub</SimHubDir>

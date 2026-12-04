@@ -21,7 +21,7 @@ namespace LianLiRing
         public const int ApiLevel = 2;   // bump when the page needs something new from the plugin
 
         public static Version PluginVersion => typeof(Updater).Assembly.GetName().Version;
-        public static string Short(Version v) => v == null ? "?" : v.Build > 0 ? v.ToString(3) : v.ToString(2);
+        public static string Short(Version v) => v == null ? "?" : v.Revision > 0 ? v.ToString(4) : v.Build > 0 ? v.ToString(3) : v.ToString(2);
         static string Dir => Path.GetDirectoryName(typeof(Updater).Assembly.Location);
         public static string WebPagePath => Path.Combine(Dir, "LianLiRing", "web", "editor.html");
         public static string DllPath => typeof(Updater).Assembly.Location;

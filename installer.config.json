@@ -1,0 +1,18 @@
+{
+  "name": "Cluster Studio",
+  "id": "cluster-studio",
+  "description": "Lian Li SM088X cluster screen and LED ring for SimHub: installs the plugin, keeps it updated, tray icon",
+  "port": 34600,
+  "repo": "thatjmax/cluster-studio",
+  "version": "6.27.0",
+  "build": 0,
+  "entry": "src/installer-entry.ts",
+  "prebuild": "node scripts/stage-plugin.mjs",
+  "payload": {
+    "plugin": "build/plugin"
+  },
+  "stampVersion": [],
+  "firewall": false,
+  "legacyDataDirs": [],
+  "conditions": []
+}

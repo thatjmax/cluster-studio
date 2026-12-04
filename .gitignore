@@ -4,3 +4,9 @@ out/
 *.user
 .vs/
 LianLiRing.json
+/release/
+/installer/.payload.bin
+/installer/.entry.ts
+node_modules/
+build/
+prebuilt-plugin/

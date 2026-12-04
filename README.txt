@@ -1,29 +1,32 @@
 CLUSTER STUDIO - Lian Li 8.8" cluster + LED ring for SimHub
 
-INSTALL / UPDATE
-1. Unzip anywhere.
-2. Double-click Install-ClusterStudio.bat (it asks for admin rights).
-   It builds everything, closes SimHub, installs, restarts and opens
-   Cluster Studio. Run it again for every update: it replaces the old
-   version in place and keeps your layouts.
-3. First time only: if SimHub asks to enable "Lian Li Ring Shift Lights",
-   click Yes.
-If SimHub lives somewhere else: Install-ClusterStudio.bat "D:\SimHub"
+INSTALL
+1. Download Cluster-Studio-Setup.exe from the latest GitHub release.
+2. Bitdefender: add C:\ClusterStudio as an exception, plus (Advanced Threat
+   Defense) C:\ClusterStudio\Cluster Studio.exe and
+   C:\ClusterStudio\updates\Cluster-Studio-Setup.exe. Save the setup file
+   into C:\ClusterStudio\updates\ and run it from there the first time.
+3. Run it. It puts the plugin into SimHub and opens a status page that says
+   exactly what's left to do (restart SimHub, enable the plugin...).
+
+UPDATES
+Automatic, when no game is running. The tray icon tells you when SimHub
+needs a restart to finish one.
 
 OPEN
-Start menu or Desktop > Cluster Studio. It is its own app (no browser).
-It starts SimHub in the background if needed, and its loading screen says
-exactly what it is waiting for if something is wrong.
+Double-click the tray icon, or Start menu > Cluster Studio for the status page.
 
 UNINSTALL
-Windows Settings > Apps > Installed apps > Cluster Studio > Uninstall.
-You can keep your layouts (LianLiRing.json) for a later reinstall.
+Windows Settings > Apps > Cluster Studio. The plugin stays in SimHub until
+you untick it in SimHub > Settings > Plugins (your layouts stay in
+SimHub\LianLiRing.json).
 
 WHAT'S WHERE
+C:\ClusterStudio\              the app (tray, updates, status page)
 SimHub\LianLiRing.dll         the SimHub plugin (drives ring + screen)
 SimHub\LianLiRing.json        your profiles, layouts and settings
 SimHub\LianLiRing.log         plugin log (Devices > Show log)
-SimHub\LianLiRing\           Cluster Studio app, ring USB driver files
+SimHub\LianLiRing\           ring USB driver files, studio launcher
 
 STUDIO
 Screen   design the 1920x480 cluster, multiple pages per profile
@@ -53,11 +56,7 @@ BeamNG Lua (in your mod), once per update:
   s:sendto(jsonEncode({health=h, weapon=name, weapon_slot=i, ammo=a, ammo_max=m}), '127.0.0.1', 34567)
 
 UPDATING
-Cluster Studio checks GitHub by itself and shows a green "Update to x.y"
-button (also Devices > Check for updates). Click it: the screens update
-straight away. If the plugin changed too, it finishes the next time SimHub
-starts. No installer, no admin prompt. Offline? Devices > Install from file,
-and pick the release zip.
+See UPDATES above. The studio also shows "Update to x.y" when one is out.
 Backups: Import / export > Backups (one every 10 minutes while editing, and
 before every update).
 

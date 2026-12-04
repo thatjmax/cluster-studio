@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.26"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.27.0"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cluster Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira:wght@400;500;600;700&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Chakra+Petch:wght@500;700&family=Share+Tech+Mono&family=VT323&family=Michroma&family=Audiowide&family=Black+Ops+One&family=Special+Elite&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -802,7 +802,7 @@ function TEMPLATES(){const T=[];const add=(game,key,title,blurb,p)=>T.push({game
 }
 const PRESETS=TEMPLATES;
 const defTpl=gk=>{const t=TEMPLATES();return t.find(x=>x.game==gk)||t[t.length-1]};
-const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'ambient',AmbientSpeed:1,ImpactG:2,HitSensitivity:7,HitSwapSides:false,Wf2Port:23124,IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
+const fresh=()=>({RingOffset:0,RingReverse:false,Brightness:100,FlashHz:8,FallbackShiftPercent:97,IdleColor:[20,0,40],IdleMode:'ambient',AmbientSpeed:1,ImpactG:2,HitSensitivity:7,HitSwapSides:false,Wf2Port:23124,IdleOffMinutes:0,ScreenSleepMinutes:0,CustomUdpPort:34567,EditorPort:34568,AutoLaunchDash:true,DashKeep:true,DashScreen:'auto',DashWhenMissing:'hide',PresetsAdded:true,Profiles:GAMES.map(g=>defTpl(g.k).p)});
 function norm(c){
  c=c||{};if(!c.DashKeep){c.AutoLaunchDash=true;c.DashKeep=true}   // 6.10: the cluster stays open by default
 const d=fresh();for(const k in d)if(!['Profiles','PresetsAdded'].includes(k)&&c[k]==null)c[k]=d[k];
@@ -1123,21 +1123,38 @@ function setGameMode(on,why){if(!LIVE)return;gameMode=on;const sw=$('#gmSw');if(
 // version and updates, from the Cluster Studio app
 // updates come from the plugin itself: the page swaps in at once, a new plugin takes over at the next SimHub start
 let updInfo=null,updBusy=false;
-function checkUpdate(quiet){if(!LIVE)return;updInfo=Object.assign({},updInfo,{checking:true});if(mode=='device')renderSide();
+// Updates and the tray belong to the Cluster Studio app (C:\ClusterStudio, port 34600), reached through the plugin.
+// Without the app (older installs), the plugin updates itself as before.
+let comp=null,compSet=null;
+const cpost=(p,b)=>fetch('/api/companion'+p,{method:'POST',body:JSON.stringify(b||{})}).then(r=>r.json());
+async function checkUpdate(quiet,force){if(!LIVE)return;updInfo=Object.assign({},updInfo,{checking:true});if(mode=='device')renderSide();
+ try{const c=await fetch('/api/companion/api/_host/status',{cache:'no-store'}).then(r=>r.json());
+  if(c&&!c.missing){comp=c;if(force)await cpost('/api/_host/update/check');const c2=force?await fetch('/api/companion/api/_host/status',{cache:'no-store'}).then(r=>r.json()):c;comp=c2;
+   compSet=await fetch('/api/companion/api/settings',{cache:'no-store'}).then(r=>r.json()).catch(()=>compSet);
+   const up=c2.update||{},av=up.available;updInfo={app:true,plugin:(dev&&dev.fullVersion)||(dev&&dev.version),page:(dev&&dev.page),appVersion:c2.version,latest:up.latest,available:!!av,availVer:av&&av.version,installing:up.installing,error:up.error,summary:up.summary};
+   const b=$('#updBtn');if(b){b.hidden=!av;if(av){b.textContent='Update to '+av.version;b.title='Installs through the Cluster Studio app (it waits if a game is running).'}}
+   if(!quiet)toast(up.error||up.summary||'Checked');if(mode=='device'&&!document.activeElement?.closest('#side'))renderSide();return}}catch(e){}
+ comp=null;
  fetch('/api/update',{cache:'no-store'}).then(r=>r.json()).then(j=>{updInfo=j;const b=$('#updBtn');if(b){b.hidden=!j.available;b.textContent='Update to '+j.latest;b.title='Updates Cluster Studio from GitHub. No installer: your setup stays as it is.'}
   if(!quiet)toast(j.error||(j.available?'Update '+j.latest+' is available':'Up to date'));if(mode=='device'&&!document.activeElement?.closest('#side'))renderSide()}).catch(()=>{updInfo={error:'SimHub isn\'t answering'};if(!quiet)toast('SimHub isn\'t answering')})}
 function updDone(j){updBusy=false;toast(j.message||'Done');updInfo=Object.assign({},updInfo,{available:false,staged:j.restart?(updInfo&&updInfo.latest)||'new':updInfo&&updInfo.staged,last:j.message});$('#updBtn').hidden=true;
  if(j.pageNow)setTimeout(()=>location.reload(),1600);else render()}
-function runUpdate(){if(updBusy)return;updBusy=true;const b=$('#updBtn');b.textContent='Updating…';toast('Downloading the update…');
+function runUpdate(){if(updBusy)return;updBusy=true;const b=$('#updBtn');b.textContent='Updating…';
+ if(comp){cpost('/api/_host/update/install').then(()=>{updBusy=false;b.hidden=true;toast('Installing the update. Cluster Studio restarts in a moment; restart SimHub when the tray asks.')}).catch(()=>{updBusy=false;toast('The Cluster Studio app isn\'t answering')});return}
+ toast('Downloading the update…');
  fetch('/api/update/apply',{method:'POST',body:'{}'}).then(r=>r.json()).then(updDone).catch(()=>{updBusy=false;toast('Update failed: SimHub isn\'t answering')})}
 function pickUpdate(){const inp=document.createElement('input');inp.type='file';inp.accept='.zip,.html,.dll';inp.onchange=()=>{const f=inp.files[0];if(!f)return;const rd=new FileReader();
  rd.onload=()=>{toast('Installing '+f.name+'…');fetch('/api/update/file',{method:'POST',body:JSON.stringify({name:f.name,data:String(rd.result).split(',')[1]||''})}).then(r=>r.json()).then(updDone).catch(()=>toast('Couldn\'t send the file to SimHub'))};rd.readAsDataURL(f)};inp.click()}
-function appCard(d){if(!LIVE)return'';const u=updInfo||{},pl=(d&&d.version)||u.plugin||'?',pgv=(d&&d.page)||u.page||'?',staged=(d&&d.staged)||u.staged;
+function appCard(d){if(!LIVE)return'';const u=updInfo||{},pl=(d&&(d.fullVersion||d.version))||u.plugin||'?',pgv=(d&&d.page)||u.page||'?',staged=(d&&d.staged)||u.staged;
+ if(u.app){const s=compSet||{};const st=u.available?'warn':u.error?'bad':'ok',sub=u.installing?'Installing an update…':u.available?`Update ${esc(u.availVer)} is ready`:u.error?esc(u.error):'Up to date';
+  return devCard('app',DEVSVG.sh,'Cluster Studio',st,sub,`<div class="kv"><span>App</span><b>v${esc(u.appVersion||'?')}</b><span>Plugin</span><b>v${esc(pl)}</b>${u.latest?`<span>Latest</span><b>v${esc(u.latest)}</b>`:''}</div>
+   <div class="acts" style="display:grid;gap:6px">${u.available?`<button class="pri" data-upd="run">Install update ${esc(u.availVer)}</button>`:''}<button class="btn" data-upd="check">Check for updates</button><button class="btn" data-upd="pc">Status and setup page</button></div>
+   <div style="margin-top:10px">${tog('c.tray',s.tray!==false,'Tray icon by the clock')}${tog('c.notifyUpdate',s.notifyUpdate!==false,'Notify when an update is out')}${tog('c.notifyFinish',s.notifyFinish!==false,'Notify when an update installs')}</div>
+   <p class="p" style="margin-top:8px">Updates install by themselves when no game is running. When the plugin changes, the tray asks you to restart SimHub.</p>`)}
  const st=u.available?'warn':u.error?'bad':staged?'warn':'ok',sub=staged?`Restart SimHub to finish ${esc(staged)}`:u.checking?'Checking for updates…':u.available?`Update ${esc(u.latest)} is ready`:u.error?esc(u.error):u.latest?'Up to date':`Version ${esc(pgv)}`;
  return devCard('app',DEVSVG.sh,'Cluster Studio',st,sub,`<div class="kv"><span>Page</span><b>v${esc(pgv)}</b><span>Plugin</span><b>v${esc(pl)}</b>${u.latest?`<span>Latest</span><b>v${esc(u.latest)}</b>`:''}${d&&d.browser?`<span>Cluster window</span><b>${esc(/chrome/i.test(d.browser)?'Chrome':'Edge')}</b>`:''}</div>
   <div class="acts" style="display:grid;gap:6px">${u.available?`<button class="pri" data-upd="run">Update to ${esc(u.latest)}</button>`:''}<button class="btn" data-upd="check">Check for updates</button><button class="btn" data-upd="file">Install from file…</button></div>
-  <p class="p" style="margin-top:8px">No installer: the screens update straight away and your setup stays as it is. When the plugin itself changes, it finishes the next time SimHub starts.</p>`)}
-
+  <p class="p" style="margin-top:8px">Install the Cluster Studio app (Cluster-Studio-Setup.exe from the GitHub releases) for a tray icon and automatic updates.</p>`)}
 function persist(){try{localStorage.setItem('clusterstudio',last);localStorage.setItem('clusterstudio_dirty',LIVE&&last!=saved?'1':'')}catch(e){}$('#save').dataset.dirty=last!=saved;
  if(LIVE&&last!=saved){clearTimeout(asT);asT=setTimeout(autoSave,800)}$('#undo').disabled=!hist.length;$('#redo').disabled=!fut.length;pushPreview();resubscribe()}
 function undo(){if(!hist.length)return;fut.push(last);last=hist.pop();cfg=JSON.parse(last);cur=Math.min(cur,cfg.Profiles.length-1);persist();render();toast('Undone')}
@@ -1428,9 +1445,11 @@ function devicesPanel(){
   <div class="acts"><button class="btn" data-dev="reconnect">Reconnect</button></div>
   ${r.connected||!dev?'':`<p class="p" style="margin-top:8px;color:var(--amb)">${esc(r.error||'')}</p>`}
   <div class="acts"><button class="btn" data-dev="log">${logOpen?'Hide log':'Show log'}</button></div>${logOpen?`<pre class="log">${esc(logTxt||'Loading…')}</pre>`:''}`)}
- ${devCard('scr',DEVSVG.scr,'8.8″ display',scr?'ok':dev?'warn':'off',scr?`${scr.width}×${scr.height} · ${scr.name}`:dev?'Not detected: switch it to secondary-screen mode':'Checking…',
-  `<div class="kv"><span>Cluster window</span><b>${d.dashOpen?'Open':'Closed'}</b>${d.dashSeen!=null?`<span>Cluster page</span><b class="${d.dashSeen>=0&&d.dashSeen<10?'':'warn'}">${d.dashSeen<0?'not connected yet':d.dashSeen<10?'connected':'last seen '+d.dashSeen+' s ago'}</b>`:''}</div>
-  <div class="acts">${d.dashOpen?`<button class="btn" data-dev="close">Close cluster</button><button class="btn" data-dev="open">Reopen</button>`:`<button class="pri" data-dev="open">Open cluster</button>`}</div>
+ ${devCard('scr',DEVSVG.scr,'8.8″ display',scr&&!d.dashHidden?'ok':dev?'warn':'off',d.dashHidden?'Cluster window hidden':scr?`${scr.width}×${scr.height} · ${esc(scr.model||scr.name)}`:dev?'Not connected: the cluster window stays hidden':'Checking…',
+  `${F('Cluster screen',`<select data-b="g.DashScreen"><option value="auto" ${(cfg.DashScreen||'auto')=='auto'?'selected':''}>Automatic (the 8.8″ 1920×480)</option>${(d.screens||[]).map(x=>`<option value="${esc(x.key)}" ${cfg.DashScreen==x.key?'selected':''}>${esc((x.model||'Display')+' · '+x.width+'×'+x.height+(x.primary?' · main':''))}</option>`).join('')}${cfg.DashScreen&&cfg.DashScreen!='auto'&&!(d.screens||[]).some(x=>x.key==cfg.DashScreen)?`<option value="${esc(cfg.DashScreen)}" selected>${esc(cfg.DashScreen.replace('|',' · '))} (not connected)</option>`:''}</select>`)}
+  ${F('Not connected',seg('g.DashWhenMissing',cfg.DashWhenMissing||'hide',[['hide','Hide the window'],['main','Show on main screen']]),1)}
+  <div class="kv"><span>Cluster window</span><b>${d.dashHidden?'Hidden by you':d.dashOpen?'Open':'Closed'}</b>${d.dashSeen!=null?`<span>Cluster page</span><b class="${d.dashSeen>=0&&d.dashSeen<10?'':'warn'}">${d.dashSeen<0?'not connected yet':d.dashSeen<10?'connected':'last seen '+d.dashSeen+' s ago'}</b>`:''}</div>
+  <div class="acts">${d.dashHidden?`<button class="pri" data-dev="show">Show cluster window</button>`:`<button class="btn" data-dev="hide">Hide cluster window</button>${d.dashOpen?`<button class="btn" data-dev="open">Reopen</button>`:`<button class="pri" data-dev="open">Open cluster</button>`}`}</div>
   <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Preview on the cluster</div><div class="fx"><button data-act="show-idle">Standby</button><button data-act="show-hold">Hold</button><button data-act="startup">Startup</button><button data-act="show-drive">Dash</button></div>
   <div style="font-size:12px;color:var(--mute);margin:10px 0 4px">Test pattern</div><div class="fx">${tp.map(([k,l])=>`<button data-tp="${k}" aria-pressed="${scrTest==k}">${l}</button>`).join('')}</div>`)}
  ${devCard('sh',DEVSVG.sh,'SimHub',dev?'ok':'off',dev?(d.game?`Game: ${d.game}`:'Running · no game'):'Checking…',`${gameMatch(d)}<div class="kv"><span>Plugin</span><b>v${esc(d.version||'?')}</b><span>Config</span><b title="${esc(d.config||'')}">${esc((d.config||'').split('\\').pop())}</b></div>`)}
@@ -1642,7 +1661,8 @@ function act(e){const b=e.target.closest('button');if(!b)return;const d=b.datase
  if(d.dev=='log'){logOpen=!logOpen;if(logOpen&&LIVE)fetch('/api/log').then(r=>r.json()).then(l=>{logTxt=l.join('\n');renderSide()}).catch(()=>{});renderSide();return}
  if(d.sdtest){if(!LIVE){toast('Connect on the rig to test');return}fetch('/api/action/'+d.sdtest).then(r=>r.json()).then(r=>{toast(r.ok?`${d.sdtest.split('?')[0]} → page ${r.page}, ring ${r.brightness}%${r.ringOff?' (off)':''}`:r.error);pushPreview()}).catch(()=>toast('Could not reach SimHub'));return}
  if(d.copy){navigator.clipboard.writeText(d.copy).then(()=>toast('Address copied'),()=>toast(d.copy));return}
- if(d.dev){const m={reconnect:'/api/ringreconnect',open:'/api/launch',close:'/api/closedash'}[d.dev];fetch(m,{method:'POST',body:''}).then(r=>r.json()).then(r=>{toast(r.message||(d.dev=='reconnect'?'Reconnecting the ring…':'Done'));setTimeout(pollStatus,600)}).catch(()=>toast('Could not reach SimHub'));return}
+ if(d.dev){const m={reconnect:'/api/ringreconnect',open:'/api/launch',close:'/api/closedash',hide:'/api/dash/hide',show:'/api/dash/show'}[d.dev];fetch(m,{method:'POST',body:''}).then(r=>r.json()).then(r=>{toast(r.message||(d.dev=='reconnect'?'Reconnecting the ring…':'Done'));setTimeout(pollStatus,600)}).catch(()=>toast('Could not reach SimHub'));return}
+ if(d.b&&d.b.startsWith('c.')){const k=d.b.slice(2);cpost('/api/settings',{[k]:d.v=='true'}).then(r=>{compSet=r;renderSide();toast(k=='tray'?(r.tray?'Tray icon on':'Tray icon off'):'Saved')}).catch(()=>toast('The Cluster Studio app isn\'t answering'));return}
  if(d.b!=null&&d.v!=null){setB(d.b,conv(b,d.v));commit();after(true);return}
  if(d.fxsel){selFx=d.fxsel;renderSide();renderInsp();return}
  if(b.id=='addEdge'){openPop(b,`<div class="ls"><h4>Add edge light</h4>${EDGE_PRESETS.map(([k,n,dsc])=>`<button data-epre="${k}"><span style="display:grid;text-align:left"><b style="font-weight:600">${n}</b><small>${dsc}</small></span></button>`).join('')}</div>`,'epop');return}
@@ -1678,7 +1698,7 @@ function act(e){const b=e.target.closest('button');if(!b)return;const d=b.datase
  if(d.gdel){getB(d.gdel).pop();commit();after(true);return}
  if(d.zt){const z=Z_();z.Type=d.zt;if(d.zt=='flag'){z.Colors=[z.Colors[0]];if(!z.Property)z.Property=P+'TCActive'}if(d.zt=='rpm')z.Colors=[G,Y,R];commit();after(true);return}
  if(d.usefor){const al=p.Game.split('|');if(!al.some(a=>a.toLowerCase()==d.usefor.toLowerCase()))p.Game=al.concat(d.usefor).join('|');commit();render();save();toast(`${p.Game.split('|')[0]} now loads for ${d.usefor}`);return}
- if(d.upd){if(d.upd=='run')runUpdate();else if(d.upd=='check')checkUpdate(false);else pickUpdate();return}
+ if(d.upd){if(d.upd=='run')runUpdate();else if(d.upd=='check')checkUpdate(false,true);else if(d.upd=='pc')window.open('http://127.0.0.1:34600/pc','_blank');else pickUpdate();return}
  if(d.grid){GRID.on=d.grid=='grid';saveGrid();renderGrid();toast(GRID.on?'Snap to grid · Alt to place freely':'Free placement');return}
  if(d.hit){if(d.hit=='wreck'){DEMO_EV.wreck=performance.now()+6000;toast('Wrecked for 6 s')}else{DEMO_EV.hit={t:performance.now(),ang:+d.hit,sev:.85};DEMO_EV.seq++;toast('Hit from the '+{0:'front','-90':'left',90:'right',180:'rear'}[d.hit])}return}
  if(b.id=='wf2Setup'){fetch('/api/action/wf2-setup').then(r=>r.json()).then(j=>toast(j.message||'Done')).catch(()=>toast('Couldn\'t reach SimHub'));return}

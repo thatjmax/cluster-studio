@@ -1,0 +1,23 @@
+{
+  "name": "cluster-studio",
+  "version": "1.0.0",
+  "description": "Cluster Studio companion app (installer, updates, tray)",
+  "scripts": {
+    "test": "bun test src/",
+    "build:setup": "node installer/build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thatjmax/cluster-studio.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thatjmax/cluster-studio/issues"
+  },
+  "homepage": "https://github.com/thatjmax/cluster-studio#readme",
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "bun": "^1.4.5"
+  },
+  "private": true
+}

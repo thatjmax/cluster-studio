@@ -1,6 +1,6 @@
-# Every push: check that the plugin, the app and the studio page build.
-# On main, if the version in install.ps1 is new, publish a release that Cluster Studio offers as "Install update".
-# A release is only published when every check passes.
+# Every push: build the SimHub plugin, the studio page and the Cluster Studio app.
+# Every push to main publishes a release v<version>.<build> with Cluster-Studio-Setup.exe; installed copies pick it
+# up by themselves. A release is only published when every check passes.
 name: Build and release
 on:
   push:
@@ -12,17 +12,19 @@ permissions:
 jobs:
   windows-build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - name: Build SimHub stand-ins (compile check only)
         run: dotnet build ci/stubs/SimHub.Plugins/SimHub.Plugins.csproj -c Release -o ci/stubs/out --nologo
-      # The stand-ins match SimHub's real API member for member (SimHub's DLLs aren't strong-named, so the plugin binds
-      # to the installed ones at runtime). The release ships this DLL ready-built: nothing is compiled on the PC.
+      # The stand-ins match SimHub's real API member for member, kinds included (see ci/stubs). SimHub's DLLs aren't
+      # strong-named, so the plugin binds to the installed ones at runtime. ci/verify checks a build against real SimHub.
       - name: Build plugin
         shell: pwsh
         run: |
-          $v = (Select-String -Path install.ps1 -Pattern "^\`$version = '([0-9.]+)'").Matches[0].Groups[1].Value
-          dotnet build LianLiRing.csproj -c Release "-p:SimHubDir=${{ github.workspace }}\ci\stubs\out" "-p:Version=$v.0" --nologo
+          $c = Get-Content installer.config.json -Raw | ConvertFrom-Json
+          $full = "$($c.version).$([int]$c.build + [int]$env:GITHUB_RUN_NUMBER)"
+          dotnet build LianLiRing.csproj -c Release "-p:SimHubDir=${{ github.workspace }}\ci\stubs\out" "-p:Version=$full" --nologo
           if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
@@ -31,6 +33,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - name: Rebuild editor.html from studio/ and compare
@@ -39,43 +42,37 @@ jobs:
           git diff --stat --exit-code editor.html || { echo "editor.html is out of date: run python studio/build.py and commit it"; exit 1; }
       - name: Script syntax
         run: node --check /tmp/s.js
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: timeout 300 npm ci
+      - name: Tray menu tests
+        run: timeout 120 npx bun test src/
 
   release:
     needs: [windows-build, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Read version
-        id: v
-        run: |
-          v=$(sed -n "s/^\$version = '\([0-9.]*\)'.*/\1/p" install.ps1)
-          test -n "$v" || { echo "No version in install.ps1"; exit 1; }
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-      - name: Already released?
-        id: chk
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: timeout 300 npm ci
       - uses: actions/download-artifact@v4
-        if: steps.chk.outputs.exists == 'false'
         with:
           name: plugin
           path: prebuilt-plugin
-      - name: Package
-        if: steps.chk.outputs.exists == 'false'
-        run: |
-          mkdir -p out/ClusterStudio
-          rsync -a --exclude .git --exclude .github --exclude out --exclude studio --exclude ci --exclude prebuilt-plugin --exclude app --exclude update.ps1 --exclude loading.html ./ out/ClusterStudio/
-          test -f prebuilt-plugin/LianLiRing.dll || { echo "Prebuilt plugin missing"; exit 1; }
-          mkdir -p out/ClusterStudio/prebuilt && cp prebuilt-plugin/LianLiRing.dll out/ClusterStudio/prebuilt/
-          cp prebuilt-plugin/LianLiRing.dll editor.html out/
-          cd out && zip -qr "ClusterStudio-${{ steps.v.outputs.version }}.zip" ClusterStudio
-      - name: Publish
-        if: steps.chk.outputs.exists == 'false'
+      - name: Build Cluster-Studio-Setup.exe
+        run: timeout 600 node installer/build.mjs
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ steps.v.outputs.version }}" "out/ClusterStudio-${{ steps.v.outputs.version }}.zip" out/LianLiRing.dll out/editor.html \
-            --title "Cluster Studio ${{ steps.v.outputs.version }}" --generate-notes
+          full=$(cat release/version.txt)
+          setup=$(cat release/setup-name.txt)
+          cp prebuilt-plugin/LianLiRing.dll editor.html release/
+          gh release create "v$full" "release/$setup" release/LianLiRing.dll release/editor.html \
+            --title "Cluster Studio $full" \
+            --notes "Run **$setup** to install or update. Installed copies update by themselves when no game is running; when the plugin changes, the tray icon asks you to restart SimHub. (LianLiRing.dll and editor.html are here for older installs that update from inside the studio.)"

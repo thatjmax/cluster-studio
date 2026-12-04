@@ -80,25 +80,66 @@ namespace LianLiRing
             finally { try { if (old != IntPtr.Zero) SetThreadDpiAwarenessContext(old); } catch { } }
         }
 
-        // the 8.8" screen: the very wide (or very tall) one, else any screen that isn't the main one
-        public static RECT? ClusterScreen()
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DISPLAY_DEVICE { public int cb; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString; public int StateFlags; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey; }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevices(string device, uint i, ref DISPLAY_DEVICE dd, uint flags);
+
+        public class Monitor
         {
-            return Physical<RECT?>(() =>
+            public string Device, Name; public RECT Rect; public bool Primary;
+            public int W => Rect.Right - Rect.Left; public int H => Rect.Bottom - Rect.Top;
+            public bool Wide => W >= H * 3 || H >= W * 3;
+            // stable id for a saved choice: the monitor's name plus its resolution (DISPLAY numbers can change)
+            public string Key => (Name ?? "Display") + "|" + W + "x" + H;
+        }
+
+        // every connected screen, in real pixels, with the monitor's own name where Windows knows it
+        public static List<Monitor> Monitors()
+        {
+            return Physical(() =>
             {
-                var list = new List<Tuple<RECT, bool>>();
+                var list = new List<Monitor>();
                 EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr dc, ref RECT r, IntPtr d) =>
                 {
                     var mi = new MONITORINFOEX { cbSize = Marshal.SizeOf(typeof(MONITORINFOEX)) };
-                    if (GetMonitorInfo(h, ref mi)) list.Add(Tuple.Create(mi.rcMonitor, (mi.dwFlags & 1) != 0));
+                    if (!GetMonitorInfo(h, ref mi)) return true;
+                    string name = null;
+                    try
+                    {
+                        var dd = new DISPLAY_DEVICE { cb = Marshal.SizeOf(typeof(DISPLAY_DEVICE)) };
+                        if (EnumDisplayDevices(mi.szDevice, 0, ref dd, 0) && !string.IsNullOrWhiteSpace(dd.DeviceString)) name = dd.DeviceString.Trim();
+                    }
+                    catch { }
+                    list.Add(new Monitor { Device = (mi.szDevice ?? "").Replace(@"\\.\", ""), Name = name, Rect = mi.rcMonitor, Primary = (mi.dwFlags & 1) != 0 });
                     return true;
                 }, IntPtr.Zero);
-                Func<RECT, int> w = r => r.Right - r.Left, ht = r => r.Bottom - r.Top;
-                var wide = list.FirstOrDefault(m => w(m.Item1) >= ht(m.Item1) * 3 || ht(m.Item1) >= w(m.Item1) * 3);
-                if (wide != null) return wide.Item1;
-                var other = list.FirstOrDefault(m => !m.Item2);
-                return other != null ? other.Item1 : (RECT?)null;
+                return list;
             });
         }
+
+        // The screen the cluster belongs on. choice: "auto" = the very wide 8.8" screen, or a saved Monitor.Key.
+        // Returns null when that screen isn't connected: the cluster window then stays hidden, unless whenMissing is
+        // "main" (show it on the main screen instead). Never falls back to some other random screen.
+        public static Monitor ClusterMonitor(string choice, string whenMissing, out bool connected)
+        {
+            var all = Monitors();
+            Monitor m = null;
+            if (string.IsNullOrEmpty(choice) || choice == "auto") m = all.FirstOrDefault(x => x.Wide);
+            else
+            {
+                m = all.FirstOrDefault(x => x.Key == choice);
+                if (m == null)   // same resolution under another name (driver update, other port)
+                {
+                    var parts = choice.Split('|'); var res = parts.Length > 1 ? parts[1] : "";
+                    m = all.FirstOrDefault(x => (x.W + "x" + x.H) == res);
+                }
+            }
+            connected = m != null;
+            if (m == null && whenMissing == "main") m = all.FirstOrDefault(x => x.Primary);
+            return m;
+        }
+
+        public static RECT? ClusterScreen() => ClusterMonitor("auto", "hide", out _)?.Rect;
 
         // ---- the window ----
         delegate bool WinEnum(IntPtr h, IntPtr p);

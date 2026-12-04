@@ -86,6 +86,8 @@ namespace LianLiRing
         public int ScreenSleepMinutes { get; set; } = 0;     // cluster screen goes black after this long with no game; 0 = never
         public int CustomUdpPort { get; set; } = 34567;     // 0 = off
         public int EditorPort { get; set; } = 34568;        // editor at http://localhost:34568
+        public string DashScreen { get; set; } = "auto";      // which screen is the cluster: "auto" (the 8.8" 1920×480) or a saved screen
+        public string DashWhenMissing { get; set; } = "hide"; // that screen isn't connected: "hide" the cluster window, or show it on the "main" screen
         public bool AutoLaunchDash { get; set; } = true;    // keep the cluster open on the 8.8" screen while SimHub runs   // open the cluster on the 8.8" screen when SimHub starts
         public List<Profile> Profiles { get; set; } = new List<Profile>();
     }
@@ -99,6 +101,7 @@ namespace LianLiRing
         public PluginManager PluginManager { get; set; }
 
         Config _c = DefaultConfig();
+        internal Config Cfg => _c;
         string _cfgPath, _logPath, _lastGame;
         DateTime _cfgStamp;
         long _lastCfgCheck;
@@ -151,7 +154,7 @@ namespace LianLiRing
                 {
                     var c = _c;
                     try { _server.TendDash(); } catch { }
-                    if (c != null && c.AutoLaunchDash && DashWanted && !_server.UserClosedDash && !_server.DashAlive())
+                    if (c != null && c.AutoLaunchDash && DashWanted && !_server.UserClosedDash && !_server.HiddenByUser && _server.ClusterTarget() != null && !_server.DashAlive())
                     {
                         string msg = _server.LaunchDash();
                         if (msg != _lastDashMsg) { _lastDashMsg = msg; Log("Cluster window: " + msg); }
