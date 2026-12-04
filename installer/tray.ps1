@@ -27,10 +27,6 @@ $ni.Text = 'Starting...'
 $ni.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $ni.ContextMenuStrip = $menu
-# an invisible topmost window to own message boxes, so questions appear in front of everything
-$owner = New-Object System.Windows.Forms.Form
-$owner.TopMost = $true; $owner.ShowInTaskbar = $false; $owner.WindowState = 'Minimized'; $owner.Opacity = 0
-
 function Quit-Tray {
   try { $ni.Visible = $false; $ni.Dispose() } catch { }
   try { $mutex.ReleaseMutex() } catch { }
@@ -61,7 +57,8 @@ function Send-Click([string]$id) {
 
 function Do-Item($item) {
   if ($item.confirm) {
-    $answer = [System.Windows.Forms.MessageBox]::Show($owner, [string]$item.confirm, $Name, 'YesNo', 'Question')
+    # DefaultDesktopOnly keeps the question in front of every window (a game, the studio)
+    $answer = [System.Windows.Forms.MessageBox]::Show([string]$item.confirm, $Name, 'YesNo', 'Question', 'Button2', 'DefaultDesktopOnly')
     if ($answer -ne 'Yes') { return }
   }
   Send-Click ([string]$item.id)
