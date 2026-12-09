@@ -7,7 +7,7 @@
 //   - runs the tray icon (installer/tray.ps1), which draws whatever menu /api/tray describes
 // The installer host (installer/host.ts) owns the port, the status page and updates; this file only adds the above.
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, readdirSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, readdirSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { AppContext, AppInstance, Check } from "../installer/contract";
@@ -228,20 +228,28 @@ export async function start(ctx: AppContext): Promise<AppInstance> {
       const icon = path.join(ctx.installDir, "installer-assets", "icon.ico");
       trayStarts++;
       const started = Date.now();
-      const proc = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-STA", "-File", script, "-Port", String(ctx.port), "-Icon", icon, "-Name", "Cluster Studio", "-Log", trayLog],
-        { detached: true, stdio: "ignore", windowsHide: true });
+      // Windows PowerShell by full path, as a normal child (not detached), with its own console output kept in
+      // data\tray-console.log: if it can't start or the script fails, the reason ends up in app.log.
+      const psExe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+      const consoleLog = path.join(ctx.dataDir, "tray-console.log");
+      let out: number | "ignore" = "ignore";
+      try { out = openSync(consoleLog, "a"); } catch { /* no console log then */ }
+      const proc = spawn(psExe, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Port", String(ctx.port), "-Icon", icon, "-Name", "Cluster Studio", "-Log", trayLog],
+        { stdio: ["ignore", out, out], windowsHide: true });
       trayProc = proc;
+      ctx.log.info(`Tray icon starting (PowerShell pid ${proc.pid ?? "?"})…`);
       proc.on("error", e => ctx.log.warn(`Tray icon couldn't start: ${e.message}`));
       proc.on("exit", code => {
+        if (typeof out === "number") { try { closeSync(out); } catch { /* closed */ } }
         if (trayProc === proc) trayProc = null;
         if (exiting || !settings.tray) return;
-        const ran = Math.round((Date.now() - started) / 1000);
-        ctx.log.warn(`Tray icon stopped after ${ran}s (exit code ${code}). Details: ${trayLog}`);
+        const ran = ((Date.now() - started) / 1000).toFixed(1);
+        const tail = (f: string) => { try { return readFileSync(f, "utf8").trim().split(/\r?\n/).slice(-4).join(" | "); } catch { return "(empty)"; } };
+        ctx.log.warn(`Tray icon stopped after ${ran}s (exit code ${code}). tray.log: ${tail(trayLog)} · console: ${tail(consoleLog)}`);
         // it should run as long as the app does: try again, a few times, further apart each time
         if (trayStarts < 4) setTimeout(startTray, 5000 * trayStarts);
+        else ctx.log.warn("Tray icon gave up after 4 tries; the status page has a Tray icon row with what to do.");
       });
-      proc.unref();
-      ctx.log.info("Tray icon starting…");
     } catch (e) { ctx.log.warn(`Tray icon didn't start: ${e instanceof Error ? e.message : e}`); }   // never blocks startup
   }
   startTray();
