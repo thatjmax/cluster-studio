@@ -13,8 +13,11 @@ import { gzipSync } from "node:zlib";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const args = new Set(process.argv.slice(2));
+// On Windows a shell is only needed for .cmd/.bat (npm, pnpm). Running an .exe through cmd.exe would strip the quotes
+// from arguments like --define __VERSION__="1.2.3" and split "App Name" at the space.
 const run = (command, commandArgs, options = {}) => {
-  const result = spawnSync(command, commandArgs, { stdio: "inherit", shell: process.platform === "win32", cwd: root, ...options });
+  const shell = process.platform === "win32" && (/\.(cmd|bat)$/i.test(command) || !/[\\/]/.test(command) && command !== "bun");
+  const result = spawnSync(command, commandArgs, { stdio: "inherit", shell, cwd: root, ...options });
   if (result.status !== 0) throw new Error(`${command} ${commandArgs.join(" ")} failed`);
 };
 
