@@ -1,7 +1,7 @@
 {
   "name": "Cluster Studio",
   "id": "cluster-studio",
-  "description": "Lian Li SM088X cluster screen and LED ring for SimHub: installs the plugin, keeps it updated, tray icon",
+  "description": "Cluster Studio",
   "port": 34600,
   "repo": "thatjmax/cluster-studio",
   "version": "6.27.0",

@@ -217,18 +217,31 @@ export async function start(ctx: AppContext): Promise<AppInstance> {
   setTimeout(pollHost, 3000);
 
   // ---------- tray ----------
-  let exiting = false, trayProc: ReturnType<typeof spawn> | null = null;
+  let exiting = false, trayProc: ReturnType<typeof spawn> | null = null, trayPoll = 0, trayStarts = 0;
+  const trayLog = path.join(ctx.dataDir, "tray.log");
   function startTray() {
-    if (!WINDOWS || !settings.tray) return;
+    if (!WINDOWS || !settings.tray || exiting) return;
     try {
       const script = path.join(ctx.installDir, "scripts", "tray.ps1");
       mkdirSync(path.dirname(script), { recursive: true });
       copyFileSync(path.join(payload, "tray.ps1"), script);
       const icon = path.join(ctx.installDir, "installer-assets", "icon.ico");
-      trayProc = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-STA", "-File", script, "-Port", String(ctx.port), "-Icon", icon, "-Name", "Cluster Studio"],
+      trayStarts++;
+      const started = Date.now();
+      const proc = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-STA", "-File", script, "-Port", String(ctx.port), "-Icon", icon, "-Name", "Cluster Studio", "-Log", trayLog],
         { detached: true, stdio: "ignore", windowsHide: true });
-      trayProc.unref();
-      ctx.log.info("Tray icon started.");
+      trayProc = proc;
+      proc.on("error", e => ctx.log.warn(`Tray icon couldn't start: ${e.message}`));
+      proc.on("exit", code => {
+        if (trayProc === proc) trayProc = null;
+        if (exiting || !settings.tray) return;
+        const ran = Math.round((Date.now() - started) / 1000);
+        ctx.log.warn(`Tray icon stopped after ${ran}s (exit code ${code}). Details: ${trayLog}`);
+        // it should run as long as the app does: try again, a few times, further apart each time
+        if (trayStarts < 4) setTimeout(startTray, 5000 * trayStarts);
+      });
+      proc.unref();
+      ctx.log.info("Tray icon starting…");
     } catch (e) { ctx.log.warn(`Tray icon didn't start: ${e instanceof Error ? e.message : e}`); }   // never blocks startup
   }
   startTray();
@@ -274,7 +287,8 @@ export async function start(ctx: AppContext): Promise<AppInstance> {
   const handler = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url || "/", "http://x");
     if (url.pathname === "/api/tray") {
-      if (!isControl(req)) return send(res, 403, { error: "Not allowed." });
+      if (!isControl(req)) { ctx.log.warn(`Tray request refused (from ${req.socket.remoteAddress}, host ${req.headers.host})`); return send(res, 403, { error: "Not allowed." }); }
+      trayPoll = Date.now();
       const since = Number(url.searchParams.get("since") || 0);
       return send(res, 200, { ...trayModel(state()), notices: notices.filter(n => n.at > since), exit: exiting });
     }
@@ -315,6 +329,13 @@ export async function start(ctx: AppContext): Promise<AppInstance> {
         "If SimHub asked whether to enable a new plugin when it started, answer Yes.",
         `Still nothing? Send the end of \`${path.join(simhubDir, "LianLiRing.log")}\`.`] });
       else rows.push({ id: "running", title: "SimHub and the plugin", state: "info", detail: "SimHub isn't running. The ring, cluster and studio work while it is." });
+    }
+    if (WINDOWS && settings.tray) {
+      if (Date.now() - trayPoll < 10_000) rows.push({ id: "tray", title: "Tray icon", state: "ok", detail: "Running. Windows may hide it behind the ^ arrow by the clock; drag it onto the taskbar to keep it visible." });
+      else rows.push({ id: "tray", title: "Tray icon", state: "warn", detail: "The tray icon isn't running.", help: [
+        "Press restart below to start it again.",
+        `If it keeps stopping, send \`${trayLog}\` (and \`${path.join(ctx.dataDir, "app.log")}\`).`,
+        `If Bitdefender blocks PowerShell scripts, add \`${path.join(ctx.installDir, "scripts")}\` to its exceptions.`] });
     }
     if (plugin) {
       rows.push(plugin.ring?.connected

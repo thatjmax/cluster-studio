@@ -2,17 +2,27 @@
 # Visible script (no encoded commands), started hidden by the app. It draws whatever the app describes at
 # GET /api/tray (hover text, menu items, notices) and sends clicks to POST /api/tray/click. All wording and rules
 # live in the app; this file only renders them. It removes its icon and exits when the app stops or says exit.
-param([int]$Port = 34600, [string]$Icon = "", [string]$Name = "Cluster Studio")
+param([int]$Port = 34600, [string]$Icon = "", [string]$Name = "Cluster Studio", [string]$Log = "")
 
 # a failure inside a menu click must never pop up an error dialog or end the tray
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
-# one tray icon per app
-$created = $false
-$mutex = New-Object System.Threading.Mutex($true, "Local\InstallerTray-$Port", [ref]$created)
-if (-not $created) { exit }
+# what the tray did, for the status page and support: <app>\data\tray.log
+function Write-Log([string]$text) {
+  if (-not $Log) { return }
+  try { Add-Content -Path $Log -Value ("{0:yyyy-MM-dd HH:mm:ss} {1}" -f (Get-Date), $text) -Encoding UTF8 } catch { }
+}
+Write-Log "Tray starting (PowerShell $($PSVersionTable.PSVersion), port $Port)"
+
+# one tray icon per app (WaitOne, not New-Object's [ref] out-argument, which PowerShell doesn't fill in)
+$mutex = New-Object System.Threading.Mutex($false, "Local\InstallerTray-$Port")
+$owned = $false
+try { $owned = $mutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+if (-not $owned) { Write-Log 'Another tray icon is already running; this one exits.'; exit }
+# talk to the app directly, never through a system proxy
+[System.Net.WebRequest]::DefaultWebProxy = $null
 
 $base = "http://127.0.0.1:$Port"
 $headers = @{ 'X-Installer' = 'control' }
@@ -27,7 +37,8 @@ $ni.Text = 'Starting...'
 $ni.Visible = $true
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $ni.ContextMenuStrip = $menu
-function Quit-Tray {
+function Quit-Tray([string]$why = 'app stopped') {
+  Write-Log "Tray exiting: $why"
   try { $ni.Visible = $false; $ni.Dispose() } catch { }
   try { $mutex.ReleaseMutex() } catch { }
   [System.Windows.Forms.Application]::Exit()
@@ -94,7 +105,7 @@ function Poll {
   try {
     $r = Invoke-RestMethod -Uri "$base/api/tray?since=$($script:since)" -Headers $headers -TimeoutSec 3
     $script:misses = 0
-    if ($r.exit) { Quit-Tray; return }
+    if ($r.exit) { Quit-Tray 'the app asked it to'; return }
     $script:model = $r
     Set-Tip ([string]$r.tooltip)
     foreach ($n in $r.notices) {
@@ -107,7 +118,8 @@ function Poll {
   } catch {
     # the app stopped (quit, update, restart): don't leave a ghost icon behind
     $script:misses++
-    if ($script:misses -ge 4) { Quit-Tray }
+    if ($script:misses -eq 1) { Write-Log "Can't reach the app: $($_.Exception.Message)" }
+    if ($script:misses -ge 4) { Quit-Tray 'the app stopped answering' }
   }
 }
 
@@ -120,6 +132,8 @@ $timer.Interval = 2000
 $timer.Add_Tick({ Poll })
 $timer.Start()
 Poll
+Write-Log 'Tray icon shown'
 
 try { [System.Windows.Forms.Application]::Run() }
+catch { Write-Log "Tray stopped: $($_.Exception.Message)" }
 finally { try { $ni.Visible = $false; $ni.Dispose() } catch { } }

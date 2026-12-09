@@ -12,7 +12,7 @@ permissions:
 jobs:
   windows-build:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Build SimHub stand-ins (compile check only)
@@ -26,10 +26,25 @@ jobs:
           $full = "$($c.version).$([int]$c.build + [int]$env:GITHUB_RUN_NUMBER)"
           dotnet build LianLiRing.csproj -c Release "-p:SimHubDir=${{ github.workspace }}\ci\stubs\out" "-p:Version=$full" --nologo
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      # The setup exe is compiled here, on Windows, because only a Windows build can carry the icon and the
+      # "Cluster Studio" name (otherwise Task Manager and Startup apps show it as "Bun").
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+      - run: npm ci
+        timeout-minutes: 5
+      - name: Build Cluster-Studio-Setup.exe
+        timeout-minutes: 10
+        run: node installer/build.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: plugin
           path: bin/Release/net48/LianLiRing.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup
+          path: release/
 
   frontend:
     runs-on: ubuntu-latest
@@ -56,16 +71,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: timeout 300 npm ci
       - uses: actions/download-artifact@v4
         with:
           name: plugin
           path: prebuilt-plugin
-      - name: Build Cluster-Studio-Setup.exe
-        run: timeout 600 node installer/build.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          name: setup
+          path: release
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
