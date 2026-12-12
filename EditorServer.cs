@@ -41,6 +41,24 @@ namespace LianLiRing
         volatile bool _run;
         byte[] _page, _embedded;
         internal volatile bool HiddenByUser;
+        // where the cluster screen was last seen (position on the desktop). If a screen shows up there at the wrong size
+        // (e.g. 3840×2160 after a USB hub change), we can say so instead of just "not connected".
+        static string LastClusterPos { get { try { return File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(EditorServer).Assembly.Location), "LianLiRing", "cluster-screen.txt")).Trim(); } catch { return null; } } }
+        static void RememberCluster(DashWindow.Monitor m)
+        {
+            try
+            {
+                string f = Path.Combine(Path.GetDirectoryName(typeof(EditorServer).Assembly.Location), "LianLiRing", "cluster-screen.txt"), v = m.Rect.Left + "," + m.Rect.Top;
+                if (LastClusterPos != v) { Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllText(f, v); }
+            }
+            catch { }
+        }
+        object WrongMode()
+        {
+            var pos = LastClusterPos; if (pos == null) return null;
+            var m = DashWindow.Monitors().FirstOrDefault(x => (x.Rect.Left + "," + x.Rect.Top) == pos && !x.Wide);
+            return m == null ? null : new { name = m.Device, model = m.Name, width = m.W, height = m.H };
+        }
         bool DashScreenConnected() { var c = _p.Cfg; DashWindow.ClusterMonitor(c?.DashScreen, c?.DashWhenMissing, out bool ok); return ok; }
         internal DashWindow.Monitor ClusterTarget() { var c = _p.Cfg; return DashWindow.ClusterMonitor(c?.DashScreen, c?.DashWhenMissing, out _); }
         internal volatile int LastBeat = -1000000;   // the cluster page checks in every 2 s
@@ -456,7 +474,7 @@ namespace LianLiRing
                 version = Updater.Short(Updater.PluginVersion), fullVersion = Updater.PluginVersion.ToString(), page = Updater.Short(PageVersion), staged = Updater.Staged, browser = DashWindow.Browser(),
                 ring = new { connected = _p.RingOpen, error = _p.RingError, fps = _p.RingFps, brightness = c.Brightness },
                 screens,
-                dashOpen, dashHidden = HiddenByUser, dashScreen = new { choice = _p.Cfg?.DashScreen ?? "auto", whenMissing = _p.Cfg?.DashWhenMissing ?? "hide", connected = DashScreenConnected() }, dashSeen = LastBeat == -1000000 ? -1 : (int)((Environment.TickCount - LastBeat) / 1000),
+                dashOpen, dashHidden = HiddenByUser, dashScreen = new { choice = _p.Cfg?.DashScreen ?? "auto", whenMissing = _p.Cfg?.DashWhenMissing ?? "hide", connected = DashScreenConnected(), wrongMode = DashScreenConnected() ? null : WrongMode() }, dashSeen = LastBeat == -1000000 ? -1 : (int)((Environment.TickCount - LastBeat) / 1000),
                 game = _p.CurrentGame,
                 udp = new { port = c.CustomUdpPort, packets = Interlocked.Read(ref _p.UdpPackets), secondsAgo = Math.Round(udpAge, 1), keys = _p.CustomKeys.ToArray() },
                 config = _p.ConfigPath
@@ -519,6 +537,7 @@ namespace LianLiRing
             var h = all[0];
             for (int i = 1; i < all.Count; i++) DashWindow.Close(all[i]);   // only ever one cluster window
             if (all.Count > 1) _p.LogLine("Closed " + (all.Count - 1) + " extra cluster window(s)");
+            RememberCluster(mon);
             if (DashWindow.Pin(h, mon.Rect)) _p.LogLine("Cluster window moved onto the 8.8\" screen");
             if ((DateTime.Now - _dashLaunched).TotalSeconds > 40 && Environment.TickCount - LastBeat > 25000)
             {
