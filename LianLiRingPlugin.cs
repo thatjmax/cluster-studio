@@ -138,6 +138,7 @@ namespace LianLiRing
             new Thread(() => { Thread.Sleep(4000); if (_c.Wf2Port > 0) Wf2Setup = WreckfestFeed.EnsureGameSendsTo(_c.Wf2Port, Log); }) { IsBackground = true }.Start();
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
+            RegisterActions(pluginManager);
             Log("Plugin started (v" + Updater.Short(Updater.PluginVersion) + ")");
             DashWanted = true;
             new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
@@ -244,7 +245,7 @@ namespace LianLiRing
             if (pv != null) { pIndex = pv.Profile; p = (pIndex >= 0 && pIndex < c.Profiles.Count) ? c.Profiles[pIndex] : null; }
             else if (running) { p = FindProfile(c, game); pIndex = p == null ? -1 : c.Profiles.IndexOf(p); }
 
-            if (running && game != _lastGame) { _lastGame = game; Log("Game detected: \"" + game + "\" -> profile \"" + (FindProfile(_c, game)?.Game ?? "none") + "\""); }
+            if (running && game != _lastGame) { RememberView(_lastGame, game); _lastGame = game; Log("Game detected: \"" + game + "\" -> profile \"" + (FindProfile(_c, game)?.Game ?? "none") + "\""); }
 
             double rpmPct = sim ? SimNum(st, "_RpmPct") : running ? RpmPercent(pm) : 0;
             bool shift = sim ? SimNum(st, "_Shift") > 0 : running && IsShift(pm, c);
@@ -507,6 +508,41 @@ namespace LianLiRing
             catch { return null; }
         }
 
+        // Each game keeps the view you last picked, so switching games doesn't carry one game's page into another
+        readonly Dictionary<string, int> _viewByProfile = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        void RememberView(string from, string to)
+        {
+            string a = FindProfile(_c, from ?? "")?.Game, b = FindProfile(_c, to ?? "")?.Game;
+            if (a == b) return;
+            if (a != null) _viewByProfile[a] = Page;
+            Page = b != null && _viewByProfile.TryGetValue(b, out int v) ? v : 0;
+            Interlocked.Increment(ref SnapSeq);
+        }
+
+        // SimHub > Controls and events: wheel buttons, button boxes and SimHub's Stream Deck plugin can trigger these
+        // with no web request. Views cycle within whichever game is running (its pages in Cluster Studio).
+        void RegisterActions(PluginManager pm)
+        {
+            var t = typeof(LianLiRingPlugin);
+            Action<string, string> add = (name, action) =>
+            {
+                try { pm.AddAction(name, t, (m, s) => { try { DoAction(action.Split('?')[0], action.Contains("=") ? action.Split('=')[1] : null); } catch (Exception e) { Log("Action error: " + e.Message); } }, (m, s) => { }); }
+                catch (Exception e) { Log("Couldn't register SimHub action " + name + ": " + e.Message); }
+            };
+            add("NextView", "page-next");
+            add("PreviousView", "page-prev");
+            for (int i = 1; i <= 8; i++) add("View" + i, "page?value=" + i);
+            add("ToggleDisplay", "display-toggle");
+            add("HideDisplay", "display-hide");
+            add("ShowDisplay", "display-show");
+            add("BrightnessUp", "brightness-up");
+            add("BrightnessDown", "brightness-down");
+            add("ToggleRing", "ring-toggle");
+            add("ToggleEffects", "effects-toggle");
+            add("ReplayStartup", "startup");
+            Log("SimHub actions registered (Controls and events)");
+        }
+
         internal Config CurrentConfig => _c;
         internal string ConfigPath => _cfgPath;
         internal void LogLine(string m) => Log(m);
@@ -519,7 +555,7 @@ namespace LianLiRing
             switch (name)
             {
                 case "page-next": Page++; break;
-                case "page-prev": Page = Math.Max(0, Page - 1); break;
+                case "page-prev": Page--; break;   // the cluster wraps it around this game's views
                 case "page": Page = Math.Max(0, v - 1); break;
                 case "brightness-up": _c.Brightness = Math.Min(100, _c.Brightness + 10); break;
                 case "brightness-down": _c.Brightness = Math.Max(5, _c.Brightness - 10); break;
@@ -530,6 +566,9 @@ namespace LianLiRing
                 case "show-idle": ForcePhase = "idle"; ForceTick = Environment.TickCount; break;   // preview a screen for 20 s
                 case "show-hold": ForcePhase = "menu"; ForceTick = Environment.TickCount; break;
                 case "show-drive": ForcePhase = null; break;
+                case "display-hide": return new { ok = true, message = _server.SetDashHidden(true) };
+                case "display-show": return new { ok = true, message = _server.SetDashHidden(false) };
+                case "display-toggle": return new { ok = true, message = _server.SetDashHidden(!_server.HiddenByUser) };
                 case "wf2-setup": return new { ok = true, message = Wf2Setup = WreckfestFeed.EnsureGameSendsTo(_c.Wf2Port > 0 ? _c.Wf2Port : 23124, Log), receiving = _wf != null && _wf.Fresh, source = _wf?.Source };
                 default: return new { ok = false, error = "Unknown action. Try page-next, page-prev, page?value=2, brightness-up, brightness-down, ring-toggle, effects-toggle, startup, show-idle, show-hold, show-drive" };
             }

@@ -41,6 +41,15 @@ namespace LianLiRing
         volatile bool _run;
         byte[] _page, _embedded;
         internal volatile bool HiddenByUser;
+        // Hide or show the cluster window by hand (tray, studio, SimHub action); hidden stays hidden until shown again
+        internal string SetDashHidden(bool hide)
+        {
+            HiddenByUser = hide;
+            if (!hide) { UserClosedDash = false; _p.DashWanted = true; return DashAlive() ? "Cluster window is showing." : LaunchDash(); }
+            try { DashWindow.KillAll(); } catch { }
+            _p.LogLine("Cluster window hidden by you");
+            return "Cluster window hidden.";
+        }
         // where the cluster screen was last seen (position on the desktop). If a screen shows up there at the wrong size
         // (e.g. 3840×2160 after a USB hub change), we can say so instead of just "not connected".
         static string LastClusterPos { get { try { return File.ReadAllText(Path.Combine(Path.GetDirectoryName(typeof(EditorServer).Assembly.Location), "LianLiRing", "cluster-screen.txt")).Trim(); } catch { return null; } } }
@@ -336,11 +345,7 @@ namespace LianLiRing
                     else if (method == "POST" && (path == "/api/dash/hide" || path == "/api/dash/show"))
                     {
                         // hide or show the cluster window by hand (tray / studio); hidden stays hidden until you show it again
-                        bool show = path.EndsWith("show");
-                        HiddenByUser = !show;
-                        string m;
-                        if (show) { UserClosedDash = false; _p.DashWanted = true; m = DashAlive() ? "Cluster window is showing." : LaunchDash(); }
-                        else { try { DashWindow.KillAll(); } catch { } m = "Cluster window hidden."; _p.LogLine("Cluster window hidden by you"); }
+                        string m = SetDashHidden(!path.EndsWith("show"));
                         Json(ns, js.Serialize(new { ok = true, message = m, hidden = HiddenByUser }));
                     }
                     else if (method == "POST" && path == "/api/launch")
