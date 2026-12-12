@@ -515,6 +515,7 @@ namespace LianLiRing
         {
             name = (name ?? "").ToLowerInvariant();
             int.TryParse(value, out int v);
+            if (!name.StartsWith("wf2")) Log("Action: " + name + (string.IsNullOrEmpty(value) ? "" : " " + value));   // Stream Deck / studio buttons, so page changes can be traced
             switch (name)
             {
                 case "page-next": Page++; break;
