@@ -71,6 +71,7 @@ namespace LianLiRing
     public class Config
     {
         public int RingOffset { get; set; } = 0;
+        public int RingMaxFps { get; set; } = 30;   // ring updates per second at most (lower = gentler on USB)
         public bool RingReverse { get; set; } = false;
         public int Brightness { get; set; } = 100;
         public int FlashHz { get; set; } = 8;
@@ -1057,6 +1058,7 @@ namespace LianLiRing
         {
             var ring = new Ring();
             int sent = 0; long fpsT = Environment.TickCount;
+            byte[][] last = null; int lastSend = Environment.TickCount - 10000;
             while (_running)
             {
                 if (ReconnectRing) { ReconnectRing = false; ring.Close(); RingOpen = false; }
@@ -1065,16 +1067,34 @@ namespace LianLiRing
                     string err = ring.Open();
                     if (err != null) { if (err != RingError) Log("Open failed: " + err); RingError = err; RingOpen = false; RingFps = 0; Thread.Sleep(2000); continue; }
                     Log("Ring opened"); RingError = null; RingOpen = true;
-                    _dirty = true;
+                    _dirty = true; last = null;
                 }
+                // Gentle on USB: only send when the colours actually changed, at most RingMaxFps times a second, plus a
+                // keep-alive once a second. (Sending ~100 frames a second regardless made the Lian controller reset
+                // through USB-over-Cat6 extenders.) A failed write gets one retry before the device is reopened.
+                int now = Environment.TickCount, minGap = 1000 / Math.Max(5, Math.Min(60, _c?.RingMaxFps ?? 30));
                 byte[][] f = null;
-                lock (_lock) { if (_dirty) { f = _frame; _dirty = false; } }
-                if (f != null) { if (ring.Send(f)) sent++; else { Log("Write failed, reopening"); RingError = "USB write failed"; ring.Close(); RingOpen = false; } }
+                if (now - lastSend >= minGap)
+                    lock (_lock) { if (_dirty) { _dirty = false; if (!Same(_frame, last) || now - lastSend >= 1000) f = _frame; } else if (now - lastSend >= 1000 && last != null) f = last; }
+                if (f != null)
+                {
+                    bool ok = ring.Send(f);
+                    if (!ok) { Thread.Sleep(50); ok = ring.Send(f); }
+                    if (ok) { sent++; last = f; lastSend = now; }
+                    else { Log("Write failed, reopening"); RingError = "USB write failed"; ring.Close(); RingOpen = false; last = null; }
+                }
                 if (Environment.TickCount - fpsT >= 1000) { RingFps = sent; sent = 0; fpsT = Environment.TickCount; }
-                Thread.Sleep(8);
+                Thread.Sleep(5);
             }
             ring.Send(Blank());
             ring.Close();
+        }
+
+        static bool Same(byte[][] a, byte[][] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++) { var x = a[i]; var y = b[i]; if (x[0] != y[0] || x[1] != y[1] || x[2] != y[2]) return false; }
+            return true;
         }
 
         // ---------- config ----------
@@ -1198,7 +1218,7 @@ namespace LianLiRing
                     var c = colors[off + i];
                     p[4 + i * 3] = c[0]; p[5 + i * 3] = c[1]; p[6 + i * 3] = c[2];
                 }
-                if (LibUsb.libusb_bulk_transfer(_h, 0x01, p, p.Length, out _, 200) != 0) return false;
+                if (LibUsb.libusb_bulk_transfer(_h, 0x01, p, p.Length, out _, 1000) != 0) return false;   // extenders add latency: allow 1 s
             }
             return true;
         }
