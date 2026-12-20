@@ -121,7 +121,7 @@ namespace LianLiRing
         {
             var dir = Path.GetDirectoryName(typeof(LianLiRingPlugin).Assembly.Location);
             _cfgPath = Path.Combine(dir, "LianLiRing.json");
-            _limPath = Path.Combine(dir, "LianLiRing", "limiters.json");
+            _limPath = Path.Combine(dir, "LianLiRing", "limiters2.json");   // limiters.json (before 6.29) could hold wrong values: start fresh
             LoadLimiters();
             _logPath = Path.Combine(dir, "LianLiRing.log");
             LoadConfig(true);
@@ -339,7 +339,7 @@ namespace LianLiRing
             var snap = new Dictionary<string, object>
             {
                 ["_Running"] = running, ["_Game"] = game, ["_PageVer"] = _server?.PageVer, ["_Preview"] = pv != null, ["_Sim"] = sim,
-                ["_Profile"] = pIndex, ["_CfgVer"] = CfgVer, ["_RpmPct"] = Math.Round(rpmPct, 2), ["_Shift"] = shift,
+                ["_Profile"] = pIndex, ["_CfgVer"] = CfgVer, ["_RpmPct"] = Math.Round(rpmPct, 2), ["_Shift"] = shift, ["_Limiter"] = running ? Math.Round(LearnedLimiter) : 0,
                 ["_Matched"] = running ? FindProfile(_c, game)?.Game : null, ["_ScreenTest"] = ScreenTest,
                 ["_Page"] = pv != null ? pv.Page : Page, ["_FxOff"] = FxOff, ["_RingOff"] = RingOff,
                 ["_IdleSec"] = idle ? (int)((Environment.TickCount - _idleSince) / 1000) : 0, ["_RingAsleep"] = RingAsleep,
@@ -540,6 +540,7 @@ namespace LianLiRing
             add("ToggleRing", "ring-toggle");
             add("ToggleEffects", "effects-toggle");
             add("ReplayStartup", "startup");
+            add("ForgetRevLimiter", "limiter-forget");
             Log("SimHub actions registered (Controls and events)");
         }
 
@@ -568,6 +569,7 @@ namespace LianLiRing
                 case "show-drive": ForcePhase = null; break;
                 case "display-hide": return new { ok = true, message = _server.SetDashHidden(true) };
                 case "display-show": return new { ok = true, message = _server.SetDashHidden(false) };
+                case "limiter-forget": return new { ok = true, message = ForgetLimiter() };
                 case "display-toggle": return new { ok = true, message = _server.SetDashHidden(!_server.HiddenByUser) };
                 case "wf2-setup": return new { ok = true, message = Wf2Setup = WreckfestFeed.EnsureGameSendsTo(_c.Wf2Port > 0 ? _c.Wf2Port : 23124, Log), receiving = _wf != null && _wf.Fresh, source = _wf?.Source };
                 default: return new { ok = false, error = "Unknown action. Try page-next, page-prev, page?value=2, brightness-up, brightness-down, ring-toggle, effects-toggle, startup, show-idle, show-hold, show-drive" };
@@ -647,7 +649,16 @@ namespace LianLiRing
         }
         string _carKey = "", _winCar = "";
         readonly Queue<KeyValuePair<int, double>> _win = new Queue<KeyValuePair<int, double>>();
-        double _topGear, _lowVal; int _lowSeen, _lowTick;
+        readonly Dictionary<int, double> _cand = new Dictionary<int, double>();   // steady full-throttle revs per gear, waiting for a second gear to agree
+        internal string CurrentCarKey => _carKey;
+        internal double LearnedLimiter { get { lock (_limiter) return _limiter.TryGetValue(_carKey ?? "", out var v) ? v : 0; } }
+        internal string ForgetLimiter()
+        {
+            lock (_limiter) _limiter.Remove(_carKey ?? "");
+            _cand.Clear(); _limDirty = true; _limSaved = 0;
+            Log("Rev limiter forgotten for " + _carKey + ": using the game's max RPM until it's learned again");
+            return "Using the game's max RPM for this car until its limiter is learned again.";
+        }
 
         bool IsShift(PluginManager pm, Config c)
         {
@@ -664,7 +675,7 @@ namespace LianLiRing
             {
                 string car = (Str(pm, "DataCorePlugin.GameData.CarId") ?? Str(pm, "DataCorePlugin.GameData.CarModel") ?? "") + "|" + Math.Round(max);
                 if (car != _carKey) _carKey = car;
-                if (car != _winCar) { _winCar = car; _win.Clear(); _topGear = 0; _lowSeen = 0; }
+                if (car != _winCar) { _winCar = car; _win.Clear(); _cand.Clear(); }
                 _limiter.TryGetValue(car, out var lim);
                 double thr = Num(pm, "DataCorePlugin.GameData.Throttle");
                 // on the limiter the revs bounce in a narrow band at full throttle: that band's top is the limiter
@@ -674,18 +685,24 @@ namespace LianLiRing
                 if (!double.IsNaN(thr) && thr > 85 && rpm >= max * 0.8 && _win.Count >= 8 && now - _win.Peek().Key >= 250)
                 {
                     double lo = _win.Min(k => k.Value), hi = _win.Max(k => k.Value);
-                    if (hi - lo <= max * 0.03 && Math.Abs(rpm - _win.Peek().Value) <= max * 0.01 && hi <= max * 1.02)
+                    double gear = Num(pm, "DataCorePlugin.GameData.Gear");
+                    if (hi - lo <= max * 0.03 && Math.Abs(rpm - _win.Peek().Value) <= max * 0.01 && hi <= max * 1.02 && !double.IsNaN(gear) && gear >= 1)
                     {
-                        double gear = Num(pm, "DataCorePlugin.GameData.Gear");
-                        if (!double.IsNaN(gear) && gear > _topGear) _topGear = gear;
-                        if (hi > lim) { lim = hi; lock (_limiter) _limiter[car] = lim; _limDirty = true; _lowSeen = 0; }
-                        else if (hi < lim * 0.97 && !double.IsNaN(gear) && gear >= 1 && gear < _topGear)
+                        if (lim > 0 && hi > lim) { lim = hi; lock (_limiter) _limiter[car] = lim; _limDirty = true; _cand.Clear(); }   // higher than we knew: always safe (the flash only comes later)
+                        else if (lim <= 0 || hi < lim * 0.97)
                         {
-                            // same car, lower limiter than we remember (a different tune or upgrade with the same reported max RPM):
-                            // believe it once it's been seen on two separate pulls, and never in top gear (that could be top speed)
-                            if (now - _lowTick > 1500 && Math.Abs(hi - _lowVal) < max * 0.02) _lowSeen++; else if (Math.Abs(hi - _lowVal) >= max * 0.02) _lowSeen = 1;
-                            _lowVal = hi; _lowTick = now;
-                            if (_lowSeen >= 2) { lim = hi; lock (_limiter) _limiter[car] = lim; _limDirty = true; _lowSeen = 0; }
+                            // A new or lower limiter is only believed once the revs top out at the same place in two different gears.
+                            // A real limiter is the same in every gear; top speed on a straight, traction control or a long
+                            // full-throttle corner only holds the revs steady in one gear, and that used to get learned as the limiter.
+                            int g = (int)gear;
+                            _cand[g] = hi;
+                            var agree = _cand.Where(k => k.Key != g && Math.Abs(k.Value - hi) <= max * 0.015).ToList();
+                            if (agree.Count > 0)
+                            {
+                                lim = Math.Max(hi, agree.Max(k => k.Value));
+                                lock (_limiter) _limiter[car] = lim; _limDirty = true; _cand.Clear();
+                                Log("Rev limiter learned for " + car + ": " + Math.Round(lim) + " rpm (gears " + g + " and " + agree[0].Key + ")");
+                            }
                         }
                     }
                 }
