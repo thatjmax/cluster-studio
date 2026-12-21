@@ -21,7 +21,7 @@ const lapT=v=>{v=Number(v);if(!(v>0))return'–';const m=Math.floor(v/60),s=v-m*
 
 async function kiosk(){
  // the cluster window is an Edge kiosk window: its title lets the plugin find it, the beat tells it the page is alive
- document.title='Cluster Dash';const myVer=(document.querySelector('meta[name=cs-version]')||{}).content;setInterval(()=>{if(snap&&snap._PageVer&&myVer&&snap._PageVer!=myVer)location.reload()},5000);setInterval(()=>fetch('/api/beat',{cache:'no-store'}).catch(()=>{}),2000);
+ document.title='Cluster Dash';const myVer=(document.querySelector('meta[name=cs-version]')||{}).content;const vk=v=>String(v||'').split('.').slice(0,2).map(Number).join('.');setInterval(()=>{if(!(snap&&snap._PageVer&&myVer)||vk(snap._PageVer)==vk(myVer))return;let n=0;try{const r=JSON.parse(sessionStorage.getItem('csReload')||'{}');n=r.v==snap._PageVer&&Date.now()-r.t<120000?r.n:0}catch(e){}if(n>=2)return;try{sessionStorage.setItem('csReload',JSON.stringify({v:snap._PageVer,t:Date.now(),n:n+1}))}catch(e){}location.reload()},5000);setInterval(()=>fetch('/api/beat',{cache:'no-store'}).catch(()=>{}),2000);
  addEventListener('pagehide',()=>{try{navigator.sendBeacon('/api/dash-closed')}catch(e){}});
  document.body.className='kiosk';const host=$('#kscreen');let kc=null,ver=-1,shown='',up=null,snap={},sub='',es2=null,lastPhase='',introSeq=null,introT=-1e9;
  const kt=$('#ktest');let tst='';const fitK=()=>{const s=Math.min(innerWidth/1920,innerHeight/480),tr=`translate(${(innerWidth-1920*s)/2}px,${(innerHeight-480*s)/2}px) scale(${s})`;host.style.transform=tr;kt.style.transform=tr};addEventListener('resize',fitK);fitK();
@@ -98,7 +98,7 @@ async function kiosk(){
  const LAVA_DIM='<div class="sb-bg dim"><i></i><i></i><i></i><i></i><i></i></div>';
  let mode='',manual=false,lastPg=null,outroUntil=0,lastPi=-1;
  await load();
- let ktT=0,kAsleep=false,toastPg=null;const ksl=document.createElement('div');ksl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:99';document.body.appendChild(ksl);const ktoast=document.createElement('div');ktoast.className='ktoast';ktoast.style.opacity=0;
+ let ktT=-1e9,kAsleep=false,toastPg=null;const ksl=document.createElement('div');ksl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:99';document.body.appendChild(ksl);const ktoast=document.createElement('div');ktoast.className='ktoast';ktoast.style.opacity=0;
  (function loop(now){
   // which screen: Edit mode (studio sending demo data) always shows the dash unless a preview was asked for
   let phase=snap._Phase||(snap._Running?'drive':'idle');if(snap._Sim&&!snap._Forced)phase='drive';if(phase=='drive'&&!prof(snap._Profile))phase=snap._Open?'menu':'idle';
