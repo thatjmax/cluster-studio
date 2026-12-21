@@ -98,7 +98,7 @@ async function kiosk(){
  const LAVA_DIM='<div class="sb-bg dim"><i></i><i></i><i></i><i></i><i></i></div>';
  let mode='',manual=false,lastPg=null,outroUntil=0,lastPi=-1;
  await load();
- let ktT=0,kAsleep=false;const ksl=document.createElement('div');ksl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:99';document.body.appendChild(ksl);const ktoast=document.createElement('div');ktoast.className='ktoast';ktoast.style.opacity=0;
+ let ktT=0,kAsleep=false,toastPg=null;const ksl=document.createElement('div');ksl.style.cssText='position:fixed;inset:0;background:#000;opacity:0;transition:opacity 2s;pointer-events:none;z-index:99';document.body.appendChild(ksl);const ktoast=document.createElement('div');ktoast.className='ktoast';ktoast.style.opacity=0;
  (function loop(now){
   // which screen: Edit mode (studio sending demo data) always shows the dash unless a preview was asked for
   let phase=snap._Phase||(snap._Running?'drive':'idle');if(snap._Sim&&!snap._Forced)phase='drive';if(phase=='drive'&&!prof(snap._Profile))phase=snap._Open?'menu':'idle';
@@ -111,11 +111,11 @@ async function kiosk(){
   const ai=p&&!manual&&!snap._Sim?autoPage(p,snap):-1;
   const pgi=phase=='drive'?(ai>=0?ai:(((snap._Page||0)%pages)+pages)%pages):0;
   const g=phase=='idle'?(snap._Forced?(p&&p.Game.split('|')[1])||'':snap._Selected):snap._OpenGame||(p&&p.Game.split('|')[1])||'';
-  const key=phase+':'+pi+':'+pgi+':'+g;
+  const key=phase+':'+pi+':'+pgi+(phase=='drive'?'':':'+g);   // the game name blinking in the data mustn't rebuild the dash mid-drive
   if(outroUntil){if(now<outroUntil){requestAnimationFrame(loop);return}outroUntil=0;KI.className='';shown=''}
   if(key!=shown&&shown.startsWith('drive:')&&phase!='drive'&&!snap._Sim&&!snap._Forced&&up){const ms=outro(prof(lastPi));if(ms){outroUntil=now+ms;shown=key+'#';requestAnimationFrame(loop);return}}
   if(key!=shown){const pageOnly=shown.startsWith('drive:'+pi+':')&&phase=='drive';const wasDrive=shown.startsWith('drive:');shown=key;lastPi=pi;sbStep=null;
-   if(phase=='idle'){standby(p,g);if(wasDrive||lastPhase=='menu'){KI.className='in-std';setTimeout(()=>KI.classList.remove('in-std'),1300)}}else if(phase=='menu'){if(btw=='driveby'||btw=='streaks')loader(p,g,btw);else hold(p,g)}else{dash(p,pgi);if(pageOnly){ktoast.textContent=p.Dash.pages[pgi].name;ktT=now}else if(lastPhase&&lastPhase!='drive'&&!snap._Sim)intro(now,p)}
+   if(phase=='idle'){standby(p,g);if(wasDrive||lastPhase=='menu'){KI.className='in-std';setTimeout(()=>KI.classList.remove('in-std'),1300)}}else if(phase=='menu'){if(btw=='driveby'||btw=='streaks')loader(p,g,btw);else hold(p,g)}else{dash(p,pgi);const pc=toastPg!==null&&pgi!==toastPg;toastPg=pgi;if(pageOnly){if(pc&&p.Dash.pages[pgi].name){ktoast.textContent=p.Dash.pages[pgi].name;ktT=now}}else if(lastPhase&&lastPhase!='drive'&&!snap._Sim)intro(now,p)}
    lastPhase=phase}
   if(introSeq==null)introSeq=snap._Intro;else if(snap._Intro!=null&&snap._Intro!=introSeq){introSeq=snap._Intro;if(phase=='drive'){dash(p,pgi);intro(now,p)}}
   ktoast.style.opacity=now-ktT<1100?1:0;
