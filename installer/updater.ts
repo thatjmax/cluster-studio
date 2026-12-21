@@ -136,12 +136,13 @@ export function createUpdater(options: UpdaterOptions) {
     }
   }
 
-  // Check shortly after start, then every 3 hours; install when the app is idle.
-  let nextCheck = Date.now() + 3 * 3600_000;
+  // Check shortly after start, then every 30 minutes; install when the app is idle.
+  const EVERY = 30 * 60_000;
+  let nextCheck = Date.now() + EVERY;
   if (repo) setTimeout(() => { check().catch(() => {}); }, 5000).unref?.();
   const timer = setInterval(async () => {
     if (!repo || state.installing) return;
-    if (Date.now() >= nextCheck) { nextCheck = Date.now() + 3 * 3600_000; await check(); }
+    if (Date.now() >= nextCheck) { nextCheck = Date.now() + EVERY; await check(); }
     if (state.available && settings.auto !== false && options.isIdle()) install(state.available);
   }, 60_000);
   timer.unref?.();
