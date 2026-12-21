@@ -141,6 +141,7 @@ namespace LianLiRing
             _server = new EditorServer(this);
             _server.Start(_c.EditorPort);
             RegisterActions(pluginManager);
+            new Thread(StartCompanion) { IsBackground = true, Name = "LianLiRingApp" }.Start();
             Log("Plugin started (v" + Updater.Short(Updater.PluginVersion) + ")");
             DashWanted = true;
             new Thread(DashKeeper) { IsBackground = true, Name = "LianLiRingDash" }.Start();
@@ -519,6 +520,23 @@ namespace LianLiRing
             if (a != null) _viewByProfile[a] = Page;
             Page = b != null && _viewByProfile.TryGetValue(b, out int v) ? v : 0;
             Interlocked.Increment(ref SnapSeq);
+        }
+
+        // When SimHub starts, start the Cluster Studio app (tray icon, updates) too if it's installed but not running,
+        // e.g. after it was quit from the tray. Only at SimHub start: quitting it mid-session keeps it closed.
+        void StartCompanion()
+        {
+            try
+            {
+                Thread.Sleep(8000);
+                if (!EditorServer.Companion("GET", "/api/_host/status", null).Contains("\"missing\":true")) return;
+                string drive = Path.GetPathRoot(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) ?? @"C:\";
+                string exe = Path.Combine(drive, "ClusterStudio", "Cluster Studio.exe");
+                if (!File.Exists(exe)) return;
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--server") { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(exe) });
+                Log("Started the Cluster Studio app (tray icon, updates)");
+            }
+            catch (Exception e) { Log("Couldn't start the Cluster Studio app: " + e.Message); }
         }
 
         // SimHub > Controls and events: wheel buttons, button boxes and SimHub's Stream Deck plugin can trigger these

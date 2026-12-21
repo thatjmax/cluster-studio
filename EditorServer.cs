@@ -503,7 +503,7 @@ namespace LianLiRing
             };
         }
 
-        static string Companion(string method, string sub, string body)
+        internal static string Companion(string method, string sub, string body)
         {
             try
             {
