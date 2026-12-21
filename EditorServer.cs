@@ -263,6 +263,13 @@ namespace LianLiRing
                     if (path == "/api/beat") { LastBeat = Environment.TickCount; UserClosedDash = false; Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }
                     if (path == "/api/dash-closed") { UserClosedDash = true; Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }   // you closed the cluster window
                     if (method == "GET" && path == "/api/update") { Json(ns, js.Serialize(Updater.Check(PageVersion))); continue; }
+                    if (path == "/api/dash/offscreen")
+                    {
+                        // the cluster page found itself on a screen that isn't the 8.8" (Windows moves windows off an
+                        // unplugged screen): close it; it opens again when the screen is back
+                        if ((DateTime.Now - _dashLaunched).TotalSeconds > 8) { try { DashWindow.KillAll(); } catch { } _p.LogLine("Cluster window ended up on another screen (8.8\" screen unplugged?): closed until it's back"); }
+                        Json(ns, "{\"ok\":true}"); continue;
+                    }
                     if (method == "POST" && path == "/api/update/apply")
                     {
                         // Same route as the tray's "Install update": the Cluster Studio app installs it, with admin rights if

@@ -27,6 +27,7 @@ export async function start(ctx: AppContext): Promise<AppInstance> {
   const full = `${ctx.version}.${ctx.build}`;
   const settingsFile = path.join(ctx.dataDir, "settings.json");
   const quitFlag = path.join(ctx.dataDir, "cluster-hidden-by-quit");
+  let quitFlagChecked = false;
   type Settings = { notifyFinish: boolean; notifyUpdate: boolean; tray: boolean; noticedUpdate?: string };
   let settings: Settings = { notifyFinish: true, notifyUpdate: true, tray: true };
   try { settings = { ...settings, ...JSON.parse(readFileSync(settingsFile, "utf8")) }; } catch { /* defaults */ }
@@ -78,7 +79,8 @@ export async function start(ctx: AppContext): Promise<AppInstance> {
         const r = await fetch(`http://127.0.0.1:${port}/api/status`, { signal: AbortSignal.timeout(1200) });
         if (r.ok) {
           plugin = await r.json() as PluginStatus; pluginPort = port; pluginSeen = Date.now();
-          if (existsSync(quitFlag)) { try { unlinkSync(quitFlag); } catch { } pluginPost("/api/dash/show"); ctx.log.info("Cluster window back on (it was turned off when the app quit)"); }
+          // only once, right after the app starts (checking later would undo the quit that just wrote the note)
+          if (!quitFlagChecked) { quitFlagChecked = true; if (existsSync(quitFlag)) { try { unlinkSync(quitFlag); } catch { } pluginPost("/api/dash/show"); ctx.log.info("Cluster window back on (it was turned off when the app quit)"); } }
           return;
         }
       } catch { /* try the next port */ }

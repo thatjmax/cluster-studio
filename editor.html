@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.41.0"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.42.0"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cluster Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira:wght@400;500;600;700&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Chakra+Petch:wght@500;700&family=Share+Tech+Mono&family=VT323&family=Michroma&family=Audiowide&family=Black+Ops+One&family=Special+Elite&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -1809,7 +1809,9 @@ const lapT=v=>{v=Number(v);if(!(v>0))return'–';const m=Math.floor(v/60),s=v-m*
 
 async function kiosk(){
  // the cluster window is an Edge kiosk window: its title lets the plugin find it, the beat tells it the page is alive
- document.title='Cluster Dash';const myVer=(document.querySelector('meta[name=cs-version]')||{}).content;const vk=v=>String(v||'').split('.').slice(0,2).map(Number).join('.');setInterval(()=>{if(!(snap&&snap._PageVer&&myVer)||vk(snap._PageVer)==vk(myVer))return;let n=0;try{const r=JSON.parse(sessionStorage.getItem('csReload')||'{}');n=r.v==snap._PageVer&&Date.now()-r.t<120000?r.n:0}catch(e){}if(n>=2)return;try{sessionStorage.setItem('csReload',JSON.stringify({v:snap._PageVer,t:Date.now(),n:n+1}))}catch(e){}location.reload()},5000);setInterval(()=>fetch('/api/beat',{cache:'no-store'}).catch(()=>{}),2000);
+ document.title='Cluster Dash';const myVer=(document.querySelector('meta[name=cs-version]')||{}).content;// Not on a wide screen any more (Windows moves windows off an unplugged screen)? Ask the plugin to close this window.
+let offSince=0;setInterval(()=>{const r=screen.width/Math.max(1,screen.height);if(r>=3){offSince=0;return}if(!offSince)offSince=Date.now();else if(Date.now()-offSince>3000){offSince=Date.now()+60000;fetch('/api/dash/offscreen',{method:'POST'}).catch(()=>{})}},1000);
+const vk=v=>String(v||'').split('.').slice(0,2).map(Number).join('.');setInterval(()=>{if(!(snap&&snap._PageVer&&myVer)||vk(snap._PageVer)==vk(myVer))return;let n=0;try{const r=JSON.parse(sessionStorage.getItem('csReload')||'{}');n=r.v==snap._PageVer&&Date.now()-r.t<120000?r.n:0}catch(e){}if(n>=2)return;try{sessionStorage.setItem('csReload',JSON.stringify({v:snap._PageVer,t:Date.now(),n:n+1}))}catch(e){}location.reload()},5000);setInterval(()=>fetch('/api/beat',{cache:'no-store'}).catch(()=>{}),2000);
  addEventListener('pagehide',()=>{try{navigator.sendBeacon('/api/dash-closed')}catch(e){}});
  document.body.className='kiosk';const host=$('#kscreen');let kc=null,ver=-1,shown='',up=null,snap={},sub='',es2=null,lastPhase='',introSeq=null,introT=-1e9;
  const kt=$('#ktest');let tst='';const fitK=()=>{const s=Math.min(innerWidth/1920,innerHeight/480),tr=`translate(${(innerWidth-1920*s)/2}px,${(innerHeight-480*s)/2}px) scale(${s})`;host.style.transform=tr;kt.style.transform=tr};addEventListener('resize',fitK);fitK();

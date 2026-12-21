@@ -167,12 +167,20 @@ namespace LianLiRing
             try
             {
                 string marker = ProfileDir("dash").ToLowerInvariant();
-                using (var q = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='msedge.exe' OR Name='chrome.exe'"))
-                    foreach (System.Management.ManagementObject o in q.Get())
-                    {
-                        var cl = (o["CommandLine"] as string ?? "").ToLowerInvariant();
-                        if (cl.Contains(marker)) set.Add((uint)o["ProcessId"]);
-                    }
+                // WMI can stall while Windows is busy with a device being unplugged: give it 4 s, else keep the last answer
+                var t = System.Threading.Tasks.Task.Run(() =>
+                {
+                    var found = new HashSet<uint>();
+                    using (var q = new System.Management.ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='msedge.exe' OR Name='chrome.exe'"))
+                        foreach (System.Management.ManagementObject o in q.Get())
+                        {
+                            var cl = (o["CommandLine"] as string ?? "").ToLowerInvariant();
+                            if (cl.Contains(marker)) found.Add((uint)o["ProcessId"]);
+                        }
+                    return found;
+                });
+                if (!t.Wait(4000)) return _pids;
+                set = t.Result;
             }
             catch { }
             _pids = set; _pidsAt = Environment.TickCount;
