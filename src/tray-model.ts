@@ -76,7 +76,7 @@ export function trayModel(s: TrayState): TrayModel {
       { kind: "check", id: "notify-update", text: "When an update is out", checked: s.notifyUpdate },
     ] },
     { kind: "sep" },
-    { kind: "action", id: "quit", text: `Quit ${s.appName} (v${s.version})`, confirm: busy ? `${busyText(s)} Quitting stops the tray icon and updates (the cluster and ring keep working). Quit now?` : undefined },
+    { kind: "action", id: "quit", text: `Quit ${s.appName} (v${s.version})`, confirm: busy ? `${busyText(s)} Quitting closes the cluster window and stops the tray icon and updates (the ring keeps working). Quit now?` : undefined },
   );
   return { tooltip: tooltip(s), items, busy };
 }

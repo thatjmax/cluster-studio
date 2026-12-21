@@ -26,6 +26,7 @@ type PluginStatus = {
 export async function start(ctx: AppContext): Promise<AppInstance> {
   const full = `${ctx.version}.${ctx.build}`;
   const settingsFile = path.join(ctx.dataDir, "settings.json");
+  const quitFlag = path.join(ctx.dataDir, "cluster-hidden-by-quit");
   type Settings = { notifyFinish: boolean; notifyUpdate: boolean; tray: boolean; noticedUpdate?: string };
   let settings: Settings = { notifyFinish: true, notifyUpdate: true, tray: true };
   try { settings = { ...settings, ...JSON.parse(readFileSync(settingsFile, "utf8")) }; } catch { /* defaults */ }
@@ -75,7 +76,11 @@ export async function start(ctx: AppContext): Promise<AppInstance> {
     for (const port of ports) {
       try {
         const r = await fetch(`http://127.0.0.1:${port}/api/status`, { signal: AbortSignal.timeout(1200) });
-        if (r.ok) { plugin = await r.json() as PluginStatus; pluginPort = port; pluginSeen = Date.now(); return; }
+        if (r.ok) {
+          plugin = await r.json() as PluginStatus; pluginPort = port; pluginSeen = Date.now();
+          if (existsSync(quitFlag)) { try { unlinkSync(quitFlag); } catch { } pluginPost("/api/dash/show"); ctx.log.info("Cluster window back on (it was turned off when the app quit)"); }
+          return;
+        }
       } catch { /* try the next port */ }
       if (pluginPort && port === pluginPort && Date.now() - pluginSeen < 6000) return;   // brief hiccup: keep last answer
     }
@@ -287,7 +292,12 @@ export async function start(ctx: AppContext): Promise<AppInstance> {
       case "folder": if (WINDOWS) execFile("explorer.exe", [simhubDir ? path.join(simhubDir, "LianLiRing") : ctx.installDir], () => {}); return "";
       case "notify-finish": settings.notifyFinish = !settings.notifyFinish; saveSettings(); return "";
       case "notify-update": settings.notifyUpdate = !settings.notifyUpdate; saveSettings(); return "";
-      case "quit": exiting = true; setTimeout(() => hostPost("/api/_host/stop"), 1500); return "";
+      case "quit": {
+        // Quitting turns the cluster window off too; it comes back the next time the app starts.
+        exiting = true;
+        if ((await pluginPost("/api/dash/hide"))?.ok) { try { writeFileSync(quitFlag, new Date().toISOString()); } catch { } }
+        setTimeout(() => hostPost("/api/_host/stop"), 1500); return "";
+      }
     }
     return "";
   }
