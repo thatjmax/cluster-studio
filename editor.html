@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.40.0"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.41.0"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cluster Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira:wght@400;500;600;700&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Chakra+Petch:wght@500;700&family=Share+Tech+Mono&family=VT323&family=Michroma&family=Audiowide&family=Black+Ops+One&family=Special+Elite&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -452,6 +452,8 @@ const DATA=[
 ].map(([g,l])=>[g,l.map(([k,n])=>[k[0]=='@'?k.slice(1):P+k,n])]);
 const friendly=p=>{for(const[,l]of DATA)for(const[k,n]of l)if(k==p)return n;return p?String(p).replace(P,''):'None'};
 const CONV={none:[x=>x,''],kmh_mph:[x=>x*.621371,'mph'],c_f:[x=>x*9/5+32,'°F'],l_gal:[x=>x*.264172,'gal'],bar_psi:[x=>x*14.5038,'psi'],kpa_psi:[x=>x*.145038,'psi']};
+// A data field that's already in the converted unit (Speed (mph), a °F or psi field) isn't converted twice
+function convFor(w){const c=w.conv||'none',p=String(w.prop||'');if(c=='kmh_mph'&&/Mph$/i.test(p))return'none';if(c=='c_f'&&/(F|Fahrenheit)$/.test(p))return'none';if(/_psi$/.test(c)&&/Psi$/i.test(p))return'none';return c}
 const CONV_OPTS=[['none','None'],['kmh_mph','km/h → mph'],['c_f','°C → °F'],['l_gal','L → gal'],['bar_psi','bar → psi'],['kpa_psi','kPa → psi']];
 
 /* ---------- gauge types ---------- */
@@ -860,7 +862,7 @@ function fmt(w,v,units){
  let n=Number(v);
  if(w.type=='speed'){if(isNaN(n))return'–';const mph=w.unit=='mph'||(w.unit!='kmh'&&units=='mph');return Math.round(mph&&/SpeedKmh$/.test(w.prop)?n*.621371:n)}
  if(w.fmt=='text'||isNaN(n))return String(v);
- const cv=CONV[w.conv||'none'];if(cv)n=cv[0](n);
+ const cv=CONV[convFor(w)];if(cv)n=cv[0](n);
  if(w.fmt=='time')return ftime(n);
  if(w.fmt=='delta')return(n>=0?'+':'−')+Math.abs(n).toFixed(w.dec>0?w.dec:3);
  if(w.fmt=='percent')return n.toFixed(w.dec||0)+'%';
@@ -1360,6 +1362,7 @@ function renderInsp(){const I=$('#insp'),p=P_();
   if(has('fmt'))dsp+=F('Format',seg('w.fmt',w.fmt,[['number','123'],['time','1:23.4'],['delta','±0.1'],['percent','%']]));
   if(has('dec'))dsp+=F('Decimals',seg('w.dec',w.dec,[[0,'0'],[1,'1'],[2,'2'],[3,'3']],'num'));
   if(has('conv')&&(w.type!='tyres'||w.mode!='wear'))dsp+=F('Convert',`<select data-b="w.conv" data-re="1">${CONV_OPTS.filter(([k])=>w.type!='tyres'||['none','c_f','bar_psi','kpa_psi'].includes(k)).map(([k,l])=>`<option value="${k}" ${k==(w.conv||'none')?'selected':''}>${l}</option>`).join('')}</select>`);
+  if(has('conv')&&(w.conv||'none')!='none'&&convFor(w)=='none')dsp+=`<p class="p" style="margin:-2px 0 6px">This data is already in that unit, so it isn't converted again.</p>`;
   if(has('unit')&&w.type=='value'&&(w.fmt||'number')=='number')dsp+=F('Unit',tx('w.unit',w.unit,(CONV[w.conv||'none']||['',''])[1]||'e.g. °C'));
   if(has('max')&&w.type=='delta')dsp+=F('Full scale',`<div class="step">${nm('w.max',w.max)}<span class="p">sec</span></div>`);
   if(has('min')&&w.type!='delta')dsp+=F('Range',`<div class="g2">${nm('w.min',w.min)}${nm('w.max',w.max)}</div>`);

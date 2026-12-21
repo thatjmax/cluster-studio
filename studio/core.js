@@ -15,6 +15,8 @@ const DATA=[
 ].map(([g,l])=>[g,l.map(([k,n])=>[k[0]=='@'?k.slice(1):P+k,n])]);
 const friendly=p=>{for(const[,l]of DATA)for(const[k,n]of l)if(k==p)return n;return p?String(p).replace(P,''):'None'};
 const CONV={none:[x=>x,''],kmh_mph:[x=>x*.621371,'mph'],c_f:[x=>x*9/5+32,'°F'],l_gal:[x=>x*.264172,'gal'],bar_psi:[x=>x*14.5038,'psi'],kpa_psi:[x=>x*.145038,'psi']};
+// A data field that's already in the converted unit (Speed (mph), a °F or psi field) isn't converted twice
+function convFor(w){const c=w.conv||'none',p=String(w.prop||'');if(c=='kmh_mph'&&/Mph$/i.test(p))return'none';if(c=='c_f'&&/(F|Fahrenheit)$/.test(p))return'none';if(/_psi$/.test(c)&&/Psi$/i.test(p))return'none';return c}
 const CONV_OPTS=[['none','None'],['kmh_mph','km/h → mph'],['c_f','°C → °F'],['l_gal','L → gal'],['bar_psi','bar → psi'],['kpa_psi','kPa → psi']];
 
 /* ---------- gauge types ---------- */
@@ -423,7 +425,7 @@ function fmt(w,v,units){
  let n=Number(v);
  if(w.type=='speed'){if(isNaN(n))return'–';const mph=w.unit=='mph'||(w.unit!='kmh'&&units=='mph');return Math.round(mph&&/SpeedKmh$/.test(w.prop)?n*.621371:n)}
  if(w.fmt=='text'||isNaN(n))return String(v);
- const cv=CONV[w.conv||'none'];if(cv)n=cv[0](n);
+ const cv=CONV[convFor(w)];if(cv)n=cv[0](n);
  if(w.fmt=='time')return ftime(n);
  if(w.fmt=='delta')return(n>=0?'+':'−')+Math.abs(n).toFixed(w.dec>0?w.dec:3);
  if(w.fmt=='percent')return n.toFixed(w.dec||0)+'%';

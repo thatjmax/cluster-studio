@@ -263,6 +263,7 @@ function renderInsp(){const I=$('#insp'),p=P_();
   if(has('fmt'))dsp+=F('Format',seg('w.fmt',w.fmt,[['number','123'],['time','1:23.4'],['delta','±0.1'],['percent','%']]));
   if(has('dec'))dsp+=F('Decimals',seg('w.dec',w.dec,[[0,'0'],[1,'1'],[2,'2'],[3,'3']],'num'));
   if(has('conv')&&(w.type!='tyres'||w.mode!='wear'))dsp+=F('Convert',`<select data-b="w.conv" data-re="1">${CONV_OPTS.filter(([k])=>w.type!='tyres'||['none','c_f','bar_psi','kpa_psi'].includes(k)).map(([k,l])=>`<option value="${k}" ${k==(w.conv||'none')?'selected':''}>${l}</option>`).join('')}</select>`);
+  if(has('conv')&&(w.conv||'none')!='none'&&convFor(w)=='none')dsp+=`<p class="p" style="margin:-2px 0 6px">This data is already in that unit, so it isn't converted again.</p>`;
   if(has('unit')&&w.type=='value'&&(w.fmt||'number')=='number')dsp+=F('Unit',tx('w.unit',w.unit,(CONV[w.conv||'none']||['',''])[1]||'e.g. °C'));
   if(has('max')&&w.type=='delta')dsp+=F('Full scale',`<div class="step">${nm('w.max',w.max)}<span class="p">sec</span></div>`);
   if(has('min')&&w.type!='delta')dsp+=F('Range',`<div class="g2">${nm('w.min',w.min)}${nm('w.max',w.max)}</div>`);
