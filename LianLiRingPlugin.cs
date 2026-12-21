@@ -670,9 +670,11 @@ namespace LianLiRing
         }
         string _carKey = "", _winCar = "";
         readonly Queue<KeyValuePair<int, double>> _win = new Queue<KeyValuePair<int, double>>();
-        readonly Dictionary<int, double> _cand = new Dictionary<int, double>();   // steady full-throttle revs per gear, waiting for a second gear to agree
+        readonly Dictionary<int, double> _cand = new Dictionary<int, double>();
+        readonly Queue<double> _spdWin = new Queue<double>();
+        static bool LearnsLimiter(string game) => !string.IsNullOrEmpty(game) && (game.IndexOf("Forza", StringComparison.OrdinalIgnoreCase) >= 0 || game.StartsWith("FH") || game.StartsWith("FM"));   // steady full-throttle revs per gear, waiting for a second gear to agree
         internal string CurrentCarKey => _carKey;
-        internal double LearnedLimiter { get { lock (_limiter) return _limiter.TryGetValue(_carKey ?? "", out var v) ? v : 0; } }
+        internal double LearnedLimiter { get { if (!LearnsLimiter(_lastGame)) return 0; lock (_limiter) return _limiter.TryGetValue(_carKey ?? "", out var v) ? v : 0; } }
         internal string ForgetLimiter()
         {
             lock (_limiter) _limiter.Remove(_carKey ?? "");
@@ -696,14 +698,23 @@ namespace LianLiRing
             {
                 string car = (Str(pm, "DataCorePlugin.GameData.CarId") ?? Str(pm, "DataCorePlugin.GameData.CarModel") ?? "") + "|" + Math.Round(max);
                 if (car != _carKey) _carKey = car;
-                if (car != _winCar) { _winCar = car; _win.Clear(); _cand.Clear(); }
-                _limiter.TryGetValue(car, out var lim);
+                if (car != _winCar) { _winCar = car; _win.Clear(); _spdWin.Clear(); _cand.Clear(); }
+                // Only Forza reports a max RPM above where the engine really cuts out, so only Forza learns the limiter.
+                // Every other game's max RPM is the real limiter (learning there kept picking up full-throttle stretches
+                // in high gears and flashing far too early).
+                bool learn = LearnsLimiter(_lastGame);
+                double lim = 0;
+                if (learn) _limiter.TryGetValue(car, out lim);
                 double thr = Num(pm, "DataCorePlugin.GameData.Throttle");
                 // on the limiter the revs bounce in a narrow band at full throttle: that band's top is the limiter
                 int now = Environment.TickCount;
+                double spd = Num(pm, "DataCorePlugin.GameData.SpeedKmh");
                 _win.Enqueue(new KeyValuePair<int, double>(now, rpm));
-                while (_win.Count > 0 && now - _win.Peek().Key > 350) _win.Dequeue();
-                if (!double.IsNaN(thr) && thr > 85 && rpm >= max * 0.8 && _win.Count >= 8 && now - _win.Peek().Key >= 250)
+                _spdWin.Enqueue(double.IsNaN(spd) ? -1 : spd);
+                while (_win.Count > 0 && now - _win.Peek().Key > 500) { _win.Dequeue(); _spdWin.Dequeue(); }
+                // On the limiter the car can't gain speed in that gear; accelerating hard in a high gear it still does.
+                bool speedFlat = _spdWin.Count > 0 && _spdWin.Min() >= 0 && _spdWin.Max() - _spdWin.Min() <= 1.0;
+                if (learn && speedFlat && !double.IsNaN(thr) && thr > 85 && rpm >= max * 0.8 && _win.Count >= 12 && now - _win.Peek().Key >= 400)
                 {
                     double lo = _win.Min(k => k.Value), hi = _win.Max(k => k.Value);
                     double gear = Num(pm, "DataCorePlugin.GameData.Gear");
