@@ -267,8 +267,8 @@ namespace LianLiRing
                     {
                         // Same route as the tray's "Install update": the Cluster Studio app installs it, with admin rights if
                         // SimHub's folder needs them. Updating from inside SimHub is only the fallback when the app isn't running.
-                        string c = Companion("GET", "/api/_host/status", null);
-                        if (!c.Contains("\"missing\":true"))
+                        string cst = Companion("GET", "/api/_host/status", null);
+                        if (!cst.Contains("\"missing\":true"))
                         {
                             Companion("POST", "/api/_host/update/check", null);
                             string r = Companion("POST", "/api/_host/update/install", null);
