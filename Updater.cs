@@ -53,7 +53,7 @@ namespace LianLiRing
 
         public static void CleanUp()
         {
-            try { if (File.Exists(DllPath + ".old")) File.Delete(DllPath + ".old"); } catch { }
+            try { foreach (var f in Directory.GetFiles(Path.GetDirectoryName(DllPath), Path.GetFileName(DllPath) + ".old*")) { try { File.Delete(f); } catch { } } } catch { }
         }
 
         static WebClient Web()
@@ -157,7 +157,8 @@ namespace LianLiRing
                             // Windows lets a loaded DLL be renamed (not overwritten): the running copy steps aside, the new one
                             // is loaded next time SimHub starts.
                             string cur = DllPath, old = cur + ".old";
-                            if (File.Exists(old)) File.Delete(old);
+                            // an earlier update can leave a .old that only an admin can delete: step aside to a fresh name instead
+                            try { if (File.Exists(old)) File.Delete(old); } catch { old = cur + ".old-" + DateTime.Now.ToString("yyyyMMddHHmmss"); }
                             File.Copy(tmp, cur + ".new", true);
                             File.Move(cur, old);
                             File.Move(cur + ".new", cur);

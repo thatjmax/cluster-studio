@@ -263,7 +263,24 @@ namespace LianLiRing
                     if (path == "/api/beat") { LastBeat = Environment.TickCount; UserClosedDash = false; Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }
                     if (path == "/api/dash-closed") { UserClosedDash = true; Send(ns, 200, "text/plain", Encoding.ASCII.GetBytes("ok")); continue; }   // you closed the cluster window
                     if (method == "GET" && path == "/api/update") { Json(ns, js.Serialize(Updater.Check(PageVersion))); continue; }
-                    if (method == "POST" && path == "/api/update/apply") { Json(ns, js.Serialize(Updater.ApplyLatest(_p.LogLine, ReloadPage))); continue; }
+                    if (method == "POST" && path == "/api/update/apply")
+                    {
+                        // Same route as the tray's "Install update": the Cluster Studio app installs it, with admin rights if
+                        // SimHub's folder needs them. Updating from inside SimHub is only the fallback when the app isn't running.
+                        string c = Companion("GET", "/api/_host/status", null);
+                        if (!c.Contains("\"missing\":true"))
+                        {
+                            Companion("POST", "/api/_host/update/check", null);
+                            string r = Companion("POST", "/api/_host/update/install", null);
+                            if (!r.Contains("\"missing\":true"))
+                            {
+                                _p.LogLine("Update handed to the Cluster Studio app");
+                                Json(ns, js.Serialize(new Dictionary<string, object> { ["ok"] = true, ["via"] = "app", ["restart"] = true, ["message"] = "Installing the update through the Cluster Studio app. Restart SimHub when the tray asks." }));
+                                continue;
+                            }
+                        }
+                        Json(ns, js.Serialize(Updater.ApplyLatest(_p.LogLine, ReloadPage))); continue;
+                    }
                     if (method == "POST" && path == "/api/update/file")
                     {
                         var f = js.DeserializeObject(body) as Dictionary<string, object>;
