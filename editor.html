@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.39.0"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="cs-version" content="6.40.0"><meta name="cs-api" content="2"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cluster Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700;800&family=Saira:wght@400;500;600;700&family=Orbitron:wght@600;800&family=Rajdhani:wght@600;700&family=Chakra+Petch:wght@500;700&family=Share+Tech+Mono&family=VT323&family=Michroma&family=Audiowide&family=Black+Ops+One&family=Special+Elite&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
@@ -878,7 +878,9 @@ const RACE_TYPES=[['free roam','Free roam'],['race','Any race'],['circuit','Circ
 function autoPage(p,t){const d=p.Dash,n=(d.pages||[]).length;if(!n)return-1;const ok=i=>i!=null&&i!==''&&+i>=0&&+i<n;
  const c=carInfo(t);for(const r of d.carRules||[]){const R=CAR_RULES[r.when];if(R&&R[1](c,r.v)&&ok(r.page))return+r.page}
  const mp=d.modePages||{};if(t._Sub&&ok(mp[t._Sub]))return+mp[t._Sub];if(t._Mode&&ok(mp[t._Mode]))return+mp[t._Mode];
- const i=(d.pages||[]).findIndex(x=>x.auto&&(x.auto==t._Sub||x.auto==t._Mode));return i}
+ let i=(d.pages||[]).findIndex(x=>x.auto&&(x.auto==t._Sub||x.auto==t._Mode));if(i>=0)return i;
+ // time trial / hot lap with no page of its own uses the practice page (and the other way round)
+ const alt={'time trial':'practice',practice:'time trial'}[t._Mode];if(alt){if(ok(mp[alt]))return+mp[alt];i=(d.pages||[]).findIndex(x=>x.auto==alt)}return i}
 /* ---------- car damage: top-down car like Wreckfest 2's HUD; parts 0 ok .. 4 destroyed ---------- */
 const DSTATE=['#ececec','#ffd84a','#ff9f1c','#ff3b1f','#3a3a40'];
 const DCAR=`<rect x="34" y="14" width="52" height="142" rx="14" fill="#00000055"/>`+
@@ -1720,7 +1722,7 @@ function act(e){const b=e.target.closest('button');if(!b)return;const d=b.datase
  if(id=='upZ'||id=='dnZ'){const z=p.Zones,j=id=='upZ'?selZ+1:selZ-1;if(j>=0&&j<z.length){[z[selZ],z[j]]=[z[j],z[selZ]];selZ=j;commit();render()}return}
  if(d.qz){const q={rpm:rpmZ(),health:Z({Name:'Health',Start:54,Length:6,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G]}),lamp:Z({Name:'Warning',Type:'flag',Start:24,Length:6,Property:P+'TCActive',Colors:[[255,214,10]],Flash:true})}[d.qz];p.Zones.push(q);selZ=p.Zones.length-1;commit();render();toast(q.Name+' added');return}
  if(id=='dupP'){cfg.Profiles.splice(cur+1,0,Object.assign(JSON.parse(JSON.stringify(p)),{Game:p.Game.split('|')[0]+' copy'}));cur++;commit();render();toast('Profile duplicated');return}
- if(id=='delP'){if(cfg.Profiles.length>1){const n=p.Game.split('|')[0];cfg.Profiles.splice(cur,1);cur=Math.max(0,cur-1);commit();render();toast(n+' deleted · Ctrl+Z to undo')}return}
+ if(id=='delP'){if(cfg.Profiles.length>1){const n=p.Game.split('|')[0];if(!confirm(`Delete the whole ${n} game profile, with all its pages?`))return;cfg.Profiles.splice(cur,1);cur=Math.max(0,cur-1);commit();render();toast(n+' deleted · Ctrl+Z to undo')}return}
  if(d.adddet){p.Game=p.Game+'|'+live._Game;commit();after(true);toast('Added '+live._Game);return}
  if(d.off){cfg.RingOffset+=+d.off;commit();after(true);return}
  if(id=='testPat'){testPat=!testPat;if(testPat)ringFx='normal';pushPreview();renderInsp();renderSide();return}

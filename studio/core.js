@@ -441,7 +441,9 @@ const RACE_TYPES=[['free roam','Free roam'],['race','Any race'],['circuit','Circ
 function autoPage(p,t){const d=p.Dash,n=(d.pages||[]).length;if(!n)return-1;const ok=i=>i!=null&&i!==''&&+i>=0&&+i<n;
  const c=carInfo(t);for(const r of d.carRules||[]){const R=CAR_RULES[r.when];if(R&&R[1](c,r.v)&&ok(r.page))return+r.page}
  const mp=d.modePages||{};if(t._Sub&&ok(mp[t._Sub]))return+mp[t._Sub];if(t._Mode&&ok(mp[t._Mode]))return+mp[t._Mode];
- const i=(d.pages||[]).findIndex(x=>x.auto&&(x.auto==t._Sub||x.auto==t._Mode));return i}
+ let i=(d.pages||[]).findIndex(x=>x.auto&&(x.auto==t._Sub||x.auto==t._Mode));if(i>=0)return i;
+ // time trial / hot lap with no page of its own uses the practice page (and the other way round)
+ const alt={'time trial':'practice',practice:'time trial'}[t._Mode];if(alt){if(ok(mp[alt]))return+mp[alt];i=(d.pages||[]).findIndex(x=>x.auto==alt)}return i}
 /* ---------- car damage: top-down car like Wreckfest 2's HUD; parts 0 ok .. 4 destroyed ---------- */
 const DSTATE=['#ececec','#ffd84a','#ff9f1c','#ff3b1f','#3a3a40'];
 const DCAR=`<rect x="34" y="14" width="52" height="142" rx="14" fill="#00000055"/>`+

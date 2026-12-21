@@ -430,7 +430,7 @@ namespace LianLiRing
         string RaceMode(PluginManager pm, bool running)
         {
             if (!running) { _raceKey = ""; return ""; }
-            string st = (Str(pm, "DataCorePlugin.GameData.SessionTypeName") ?? "").Trim().ToLowerInvariant();
+            string st = (Str(pm, "DataCorePlugin.GameData.SessionTypeName") ?? "").Trim().ToLowerInvariant().Replace('_', ' ');   // AC EVO says AC_TIME_ATTACK, AC_PRACTICE ...
             if (_wf != null && _wf.Fresh && IsWf2(_lastGame))   // Wreckfest 2 says which event this is
             {
                 if (_wf.GameMode == 1) return "deathmatch";

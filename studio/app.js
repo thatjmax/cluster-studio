@@ -625,7 +625,7 @@ function act(e){const b=e.target.closest('button');if(!b)return;const d=b.datase
  if(id=='upZ'||id=='dnZ'){const z=p.Zones,j=id=='upZ'?selZ+1:selZ-1;if(j>=0&&j<z.length){[z[selZ],z[j]]=[z[j],z[selZ]];selZ=j;commit();render()}return}
  if(d.qz){const q={rpm:rpmZ(),health:Z({Name:'Health',Start:54,Length:6,Property:P+'CarDamagesMax',Invert:true,ColorMode:'value',Colors:[R,Y,G]}),lamp:Z({Name:'Warning',Type:'flag',Start:24,Length:6,Property:P+'TCActive',Colors:[[255,214,10]],Flash:true})}[d.qz];p.Zones.push(q);selZ=p.Zones.length-1;commit();render();toast(q.Name+' added');return}
  if(id=='dupP'){cfg.Profiles.splice(cur+1,0,Object.assign(JSON.parse(JSON.stringify(p)),{Game:p.Game.split('|')[0]+' copy'}));cur++;commit();render();toast('Profile duplicated');return}
- if(id=='delP'){if(cfg.Profiles.length>1){const n=p.Game.split('|')[0];cfg.Profiles.splice(cur,1);cur=Math.max(0,cur-1);commit();render();toast(n+' deleted · Ctrl+Z to undo')}return}
+ if(id=='delP'){if(cfg.Profiles.length>1){const n=p.Game.split('|')[0];if(!confirm(`Delete the whole ${n} game profile, with all its pages?`))return;cfg.Profiles.splice(cur,1);cur=Math.max(0,cur-1);commit();render();toast(n+' deleted · Ctrl+Z to undo')}return}
  if(d.adddet){p.Game=p.Game+'|'+live._Game;commit();after(true);toast('Added '+live._Game);return}
  if(d.off){cfg.RingOffset+=+d.off;commit();after(true);return}
  if(id=='testPat'){testPat=!testPat;if(testPat)ringFx='normal';pushPreview();renderInsp();renderSide();return}
