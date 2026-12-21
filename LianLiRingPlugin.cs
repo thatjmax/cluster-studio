@@ -71,7 +71,8 @@ namespace LianLiRing
     public class Config
     {
         public int RingOffset { get; set; } = 0;
-        public int RingMaxFps { get; set; } = 30;   // ring updates per second at most (lower = gentler on USB)
+        public int RingMaxFps { get; set; } = 30;
+        public bool RingWatchOnly { get; set; }     // test: don't drive the ring, only log when it leaves / returns to USB   // ring updates per second at most (lower = gentler on USB)
         public bool RingReverse { get; set; } = false;
         public int Brightness { get; set; } = 100;
         public int FlashHz { get; set; } = 8;
@@ -1058,10 +1059,26 @@ namespace LianLiRing
         {
             var ring = new Ring();
             int sent = 0; long fpsT = Environment.TickCount;
-            byte[][] last = null; int lastSend = Environment.TickCount - 10000;
+            byte[][] last = null; int lastSend = Environment.TickCount - 10000; bool? watchState = null;
             while (_running)
             {
                 if (ReconnectRing) { ReconnectRing = false; ring.Close(); RingOpen = false; }
+                if (_c != null && _c.RingWatchOnly)
+                {
+                    // Test mode: never talk to the ring, just note when Windows loses or finds it. If it still drops
+                    // here, the USB link (extender, hub, power) is at fault, not what the plugin sends.
+                    if (ring.IsOpen) { ring.Close(); RingOpen = false; Log("Ring watch-only test started: nothing will be sent to the ring"); watchState = null; }
+                    var here = ring.Present();
+                    if (here != null && here != watchState)
+                    {
+                        if (watchState != null) Log(here.Value ? "Watch-only: ring is back on USB" : "Watch-only: ring LEFT USB (nothing was being sent)");
+                        else Log("Watch-only: ring " + (here.Value ? "is on USB" : "is not on USB"));
+                        watchState = here;
+                    }
+                    RingFps = 0; RingError = "Watch-only test (ring not driven)";
+                    Thread.Sleep(500); continue;
+                }
+                if (watchState != null) { watchState = null; Log("Ring watch-only test ended"); }
                 if (!ring.IsOpen)
                 {
                     string err = ring.Open();
@@ -1081,7 +1098,7 @@ namespace LianLiRing
                     bool ok = ring.Send(f);
                     if (!ok) { Thread.Sleep(50); ok = ring.Send(f); }
                     if (ok) { sent++; last = f; lastSend = now; }
-                    else { Log("Write failed, reopening"); RingError = "USB write failed"; ring.Close(); RingOpen = false; last = null; }
+                    else { Log("Write failed, reopening (" + sent + " frames in the last second)"); RingError = "USB write failed"; ring.Close(); RingOpen = false; last = null; }
                 }
                 if (Environment.TickCount - fpsT >= 1000) { RingFps = sent; sent = 0; fpsT = Environment.TickCount; }
                 Thread.Sleep(5);
@@ -1161,6 +1178,30 @@ namespace LianLiRing
         const ushort Vid = 0x0416, Pid = 0x8050;
         IntPtr _ctx = IntPtr.Zero, _h = IntPtr.Zero;
         public bool IsOpen => _h != IntPtr.Zero;
+
+        // Is the ring on USB? Only lists devices: nothing is opened or sent.
+        public bool? Present()
+        {
+            try
+            {
+                if (_ctx == IntPtr.Zero && LibUsb.libusb_init(out _ctx) != 0) return null;
+                int n = (int)LibUsb.libusb_get_device_list(_ctx, out IntPtr list);
+                if (n < 0) return null;
+                try
+                {
+                    var desc = new byte[18];
+                    for (int i = 0; i < n; i++)
+                    {
+                        IntPtr d = Marshal.ReadIntPtr(list, i * IntPtr.Size);
+                        if (LibUsb.libusb_get_device_descriptor(d, desc) != 0) continue;
+                        if ((desc[8] | desc[9] << 8) == Vid && (desc[10] | desc[11] << 8) == Pid) return true;
+                    }
+                    return false;
+                }
+                finally { LibUsb.libusb_free_device_list(list, 1); }
+            }
+            catch { return null; }
+        }
 
         public string Open()
         {
