@@ -178,6 +178,7 @@ namespace LianLiRing
             try { _udp?.Close(); } catch { }
             _wf?.Stop();
             _server?.Stop();
+            try { DashWindow.KillAll(); } catch { }   // close the cluster window with SimHub, so it isn't left frozen on the last frame
             _worker?.Join(1000);
         }
 
